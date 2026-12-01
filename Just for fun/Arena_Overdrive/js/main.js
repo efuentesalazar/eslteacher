@@ -516,13 +516,20 @@ function frame(now) {
 }
 // Partida en red: si el navegador deja de dibujar (ventana tapada o minimizada) la simulación sigue con un temporizador,
 // para que el anfitrión no congele la partida de todos
-setInterval(() => {
+// El reloj va en un Worker: los navegadores frenan los temporizadores de las pestañas ocultas a 1 por segundo
+// (la partida quedaba casi detenida: robots inmóviles e invulnerables), pero no los mensajes de un Worker.
+function bgTick() {
   if (!net.role || !g.player) return;
   const n = performance.now();
   if (n - lastFrameAt < 120) { bgLast = n; return; }
-  const dt = Math.min(0.05, Math.max(0.0001, (n - Math.max(bgLast, lastFrameAt)) / 1000)); bgLast = n;
+  const dt = Math.min(net.role === 'host' ? 0.25 : 0.05, Math.max(0.0001, (n - Math.max(bgLast, lastFrameAt)) / 1000)); bgLast = n; // el anfitrión recupera hasta 0,25 s
   tick(dt);
-}, 33);
+}
+try {
+  const src = 'setInterval(function(){postMessage(0)},33);';
+  const wk = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  wk.onmessage = bgTick;
+} catch (e) { setInterval(bgTick, 33); } // sin Workers: el temporizador normal
 
 // Simulación + interfaz de un cuadro (sin dibujar). En un cliente en red la simulación la hace net.clientTick.
 function tick(dt) {

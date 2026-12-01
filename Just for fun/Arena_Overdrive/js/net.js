@@ -551,7 +551,7 @@ export const net = {
     if (this.hudAcc >= 0.5) {
       this.hudAcc = 0;
       const stale = performance.now() - this.lastSnapAt > 1500;
-      hud.netInfo(stale ? 'NO SIGNAL FROM HOST' : 'PING ' + Math.round(this.rtt) + ' ms', stale || this.rtt > 150);
+      hud.netInfo(stale ? 'HOST NOT RESPONDING · the host must keep the game window open' : 'PING ' + Math.round(this.rtt) + ' ms', stale || this.rtt > 150);
     }
   },
 

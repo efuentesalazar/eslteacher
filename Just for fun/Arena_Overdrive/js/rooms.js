@@ -27,7 +27,7 @@ const BOT_KEY = 'arenaOverdrive.roomBots';
 const KEY = rnd();           // identificador de esta pestaña en la presencia
 // Versión del juego en el nombre de los canales: jugadores con versiones distintas nunca quedan en la misma sala.
 // ?rooms=prueba usa canales aparte (para probar sin cruzarse con alumnos reales).
-export const GAME_VERSION = 4;
+export const GAME_VERSION = 5;
 const NS = ((new URLSearchParams(location.search).get('rooms') || '').replace(/[^a-z0-9]/gi, '').slice(0, 12));
 const CH = 'arena-v' + GAME_VERSION + (NS ? '-' + NS : '');
 
@@ -151,7 +151,7 @@ export const rooms = {
     this.name = name; this.room = i; this.inRoom = true; this.phase = 'joining'; this.status = 'Joining the room…';
     this.joinT = Date.now(); this.retries = 0; this.migrating = false; this.hostKey = null;
     this.resetVotes();
-    this.myMeta = { n: name, t: this.joinT, h: 0 };
+    this.myMeta = { n: name, t: this.joinT, h: 0, d: document.body.classList.contains('touch') ? 1 : 0 }; // d=1: celular/tablet
     this.gTrack = { r: i, h: 0, s: 'lobby', m: null };
     if (this.ensureGlobal() && this.gready) this.gchan.track(this.gTrack).catch(() => {});
     const ch = sb.channel(CH + '-room-' + i, { config: { presence: { key: KEY }, broadcast: { self: false } } });
@@ -202,7 +202,8 @@ export const rooms = {
     if (!this.inRoom || this.migrating) return;
     const ms = this.members(), idx = ms.findIndex((x) => x.key === KEY);
     if (idx >= CAP) { this.showPicker('This room is full.'); return; }
-    const pool = ms.slice(0, CAP), hosts = pool.filter((x) => x.h), h = (hosts.length ? hosts : pool)[0];
+    // si nadie es anfitrión aún, se prefiere un computador: un celular pausa el juego al apagar la pantalla
+    const pool = ms.slice(0, CAP), hosts = pool.filter((x) => x.h), desk = pool.filter((x) => !x.d), h = (hosts.length ? hosts : desk.length ? desk : pool)[0];
     if (h.key === KEY) this.becomeHost(); else this.becomeClient(h.key);
   },
   async becomeHost() {
