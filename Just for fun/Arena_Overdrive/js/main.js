@@ -45,13 +45,13 @@ async function boot() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   g.renderer = renderer; g.scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(75, 1, 0.05, 400); camera.rotation.order = 'YXZ';
+  camera = new THREE.PerspectiveCamera(75, 1, 0.05, 1000); camera.rotation.order = 'YXZ';
   g.camera = camera;
   g.scene.fog = new THREE.FogExp2(0x0a0e24, 0.004);
   hemi = new THREE.HemisphereLight(0x8fa8ff, 0x231638, 1.25); g.scene.add(hemi);
   sun = new THREE.DirectionalLight(0xffffff, 1.35); sun.position.set(30, 60, 20); sun.target.position.set(0, 0, 0);
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 10, far: 170 });
+  Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 10, far: 260 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
   g.scene.add(sun, sun.target);
   audio.opts.sfx = g.opts.sfx; audio.opts.music = g.opts.music; announcer.init(g.opts);
@@ -472,7 +472,7 @@ function updateCamera(dt) {
     else if (p.alive) {
       camera.position.set(p.pos.x, p.pos.y + (p.crouch ? 1.05 : 1.62) + p.camOff, p.pos.z);
       camera.rotation.set(p.pitch, p.yaw, 0);
-      if (p.w.zoom) hFov = 26;
+      if (p.w.zoom) hFov = 26; else if (p.sprinting) hFov += 8; // al correr se abre un poco la vista
     } else {
       camera.position.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
       const k = p.killer && p.killer !== p && p.killer.alive ? p.killer : null;

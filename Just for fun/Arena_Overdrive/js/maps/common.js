@@ -206,7 +206,7 @@ export function createBuilder(def) {
     killY(y, msg) { world.killY = y; if (msg) world.voidMsg = msg; },
     add(obj) { b.extras.push(obj); },
     // Plano de lava (visual) + zona mortal
-    lava(x0, z0, x1, z1, y, deadTop = y) {
+    lava(x0, z0, x1, z1, y, deadTop = y, spread = 0) {
       const tex = b.lavaTex || (b.lavaTex = lavaTexture());
       const t = tex.clone(); t.needsUpdate = true; t.repeat.set((x1 - x0) / 8, (z1 - z0) / 8);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({ map: t }));
@@ -214,9 +214,12 @@ export function createBuilder(def) {
       b.extras.push(m);
       b.updaters.push((time) => { t.offset.set(time * 0.012, time * 0.007); });
       addHazard(x0, z0, x1, z1, deadTop);
-      // luz anaranjada sobre la lava
-      const L = new THREE.PointLight(0xff6a1f, 40, 28, 1.6); L.position.set((x0 + x1) / 2, y + 3, (z0 + z1) / 2);
-      b.extras.push(L);
+      // luz anaranjada sobre la lava (con `spread` en metros se reparten varias luces por los pozos grandes)
+      const nx = spread ? Math.max(1, Math.round((x1 - x0) / spread)) : 1, nz = spread ? Math.max(1, Math.round((z1 - z0) / spread)) : 1;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+        const L = new THREE.PointLight(0xff6a1f, 40, 28, 1.6); L.position.set(x0 + (x1 - x0) * (i + 0.5) / nx, y + 3, z0 + (z1 - z0) * (j + 0.5) / nz);
+        b.extras.push(L);
+      }
     },
     // Repite fn(w, sx) para sx=+1 y sx=-1 con la geometría espejada en X (las banderas/equipos se invierten)
     mirror(fn) {
@@ -235,7 +238,7 @@ export function createBuilder(def) {
           item: (type, x, y, z) => b.item(type, sx * x, y, z),
           flag: (team, x, y, z) => b.flag(sx > 0 ? team : 1 - team, sx * x, y, z),
           hazard: (x0, z0, x1, z1, top, msg) => { const [a, c] = X(x0, x1); b.hazard(a, z0, c, z1, top, msg); },
-          lava: (x0, z0, x1, z1, y, dt) => { const [a, c] = X(x0, x1); b.lava(a, z0, c, z1, y, dt); },
+          lava: (x0, z0, x1, z1, y, dt, sp) => { const [a, c] = X(x0, x1); b.lava(a, z0, c, z1, y, dt, sp); },
           sx,
         };
         fn(w, sx);
@@ -289,4 +292,53 @@ export function createBuilder(def) {
 export function padVelocity(p, out) {
   const T = p.T, G = GRAV;
   return out.set((p.tx - p.x) / T, (p.ty - p.y) / T + 0.5 * G * T, (p.tz - p.z) / T);
+}
+
+// ---------- Mapas ampliados (opt-in) ----------
+// Tiempo de vuelo natural de una almohadilla: arco con un apogeo algo por encima del punto más alto
+export function padFlightTime(dx, dy, dz, G = GRAV) {
+  const d = Math.hypot(dx, dz);
+  const rise = Math.max(dy, 0) + 3.5 + d * 0.11;
+  const up = Math.sqrt(2 * rise / G), down = Math.sqrt(2 * Math.max(rise - dy, 0.5) / G);
+  return up + down;
+}
+
+// Envoltorio de `createBuilder` (o del `w` de `mirror`) que escala X y Z por `S` (las alturas no cambian).
+// Se usa explícitamente en los mapas ampliados; los mapas nuevos no lo necesitan.
+//  - Posiciones (spawns, objetos, banderas, puntos, almohadillas, peligros, lava): x,z * S.
+//  - Cajas: en cada eje horizontal, si la extensión es >= LONG (4 m) se escalan ambos bordes (pisos, muros largos,
+//    pasarelas); si no, se escala solo el centro y se conserva el tamaño real (grosor de muro, pilares, cajas).
+//  - `raw` da acceso al constructor sin escalar para piezas que deben anclarse a un borde exacto.
+export function scaledBuilder(b, S = 3, LONG = 4) {
+  const ax = (a, c) => {
+    if (c - a >= LONG) return [a * S, c * S];
+    const m = ((a + c) / 2) * S, h = (c - a) / 2;
+    return [m - h, m + h];
+  };
+  const wrap = (t) => {
+    const box = (fn) => (m, x0, y0, z0, x1, y1, z1) => { const [a, c] = ax(x0, x1), [d, e] = ax(z0, z1); return t[fn](m, a, y0, d, c, y1, e); };
+    const w = {
+      S, raw: t, k: (v) => v * S, ax,
+      solid: box('solid'), vis: box('vis'), trim: box('trim'),
+      coll: (x0, y0, z0, x1, y1, z1) => { const [a, c] = ax(x0, x1), [d, e] = ax(z0, z1); return t.coll(a, y0, d, c, y1, e); },
+      // escaleras: el borde alto (xHigh/zHigh) se escala; el ancho sigue la regla de cajas; `run` y la pendiente se conservan
+      stairsX: (m, xh, dir, z0, z1, yb, yt, run, n) => { const [d, e] = ax(z0, z1); return t.stairsX(m, xh * S, dir, d, e, yb, yt, run, n); },
+      stairsZ: (m, zh, dir, x0, x1, yb, yt, run, n) => { const [a, c] = ax(x0, x1); return t.stairsZ(m, zh * S, dir, a, c, yb, yt, run, n); },
+      pad: (x, y, z, tx, ty, tz, T) => {
+        const X = x * S, Z = z * S, TX = tx * S, TZ = tz * S;
+        return t.pad(X, y, Z, TX, ty, TZ, T ?? padFlightTime(TX - X, ty - y, TZ - Z));
+      },
+      spawn: (x, y, z, team = -1, face = null) => t.spawn(x * S, y, z * S, team, face ? [face[0] * S, face[1] * S] : null),
+      item: (type, x, y, z) => t.item(type, x * S, y, z * S),
+      flag: (team, x, y, z) => t.flag(team, x * S, y, z * S),
+      point: (name, x, y, z) => t.point(name, x * S, y, z * S),
+      hazard: (x0, z0, x1, z1, top, msg) => t.hazard(x0 * S, z0 * S, x1 * S, z1 * S, top, msg),
+      lava: (x0, z0, x1, z1, y, dt, sp = 26) => t.lava(x0 * S, z0 * S, x1 * S, z1 * S, y, dt, sp),
+      killY: (y, msg) => t.killY(y, msg),
+      add: (o) => t.add(o),
+    };
+    if (t.mirror) w.mirror = (fn) => t.mirror((w2, sx) => fn(wrap(w2), sx));
+    return w;
+  };
+  return wrap(b);
 }

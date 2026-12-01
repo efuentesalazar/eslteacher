@@ -147,15 +147,18 @@ function bestItem(g, b, onlyHealth) {
 }
 
 // Cofre listo o arma suelta cercana (para robots sin enemigo a la vista, aunque el modo les pida un objetivo)
+// factor de ampliación del mapa (1 en los mapas normales)
+const SC = (g) => (g.map.def.scale ? 1.8 : 1);
+
 function nearLoot(g, b) {
   let best = null, bs = 0;
   for (const it of g.items) {
     if (!(it.kind === 'chest' ? it.active : it.loose && !it.gone)) continue;
     const d = Math.hypot(it.x - b.pos.x, it.z - b.pos.z);
-    if (d > 16 || Math.abs(it.y - b.pos.y) > 4) continue;
+    if (d > 16 * SC(g) || Math.abs(it.y - b.pos.y) > 4) continue;
     const v = itemValue(b, it);
     if (v < 40) continue;
-    const s = v / (1 + d / 10);
+    const s = v / (1 + d / (10 * SC(g)));
     if (s > bs) { bs = s; best = it; }
   }
   return best;
@@ -163,7 +166,7 @@ function nearLoot(g, b) {
 
 function setGoal(g, b, goal) {
   const ai = b.ai;
-  ai.goal = goal; ai.goalT = g.time + 10;
+  ai.goal = goal; ai.goalT = g.time + 10 * SC(g);
   if (!goal) { ai.path = []; return; }
   const from = nearestNode(b.pos.x, b.pos.y, b.pos.z), to = nearestNode(goal.x, goal.y, goal.z);
   const path = findPath(from, to);
@@ -184,7 +187,7 @@ function think(g, b) {
     if (o === b || !o.alive) continue;
     if (g.mode.teams && o.team === b.team) continue;
     const d = Math.hypot(o.pos.x - b.pos.x, o.pos.y - b.pos.y, o.pos.z - b.pos.z);
-    if (d > 70) continue;
+    if (d > 70 * Math.min(SC(g), 1.6)) continue;
     if (!lineOfSight(E.x, E.y, E.z, o.pos.x, o.pos.y + 1.1, o.pos.z)) continue;
     const dd = o === ai.enemy ? d * 0.7 : d;
     if (dd < bd) { bd = dd; best = o; }
@@ -236,7 +239,7 @@ function think(g, b) {
     if (!ai.grab && now > (ai.grabCool || 0)) {
       ai.grabCool = now + 1.5;
       const it = bestItem(g, b, false);
-      if (it && it.active && itemValue(b, it) >= 45 && Math.hypot(it.x - b.pos.x, it.z - b.pos.z) < 26 && Math.abs(it.y - b.pos.y) < 9) {
+      if (it && it.active && itemValue(b, it) >= 45 && Math.hypot(it.x - b.pos.x, it.z - b.pos.z) < 26 * SC(g) && Math.abs(it.y - b.pos.y) < 9) {
         ai.grab = true; setGoal(g, b, { x: it.x, y: it.y, z: it.z, item: it });
       }
     }

@@ -56,7 +56,7 @@ function buildHand(map) {
       const a = nodes[i], b = nodes[j];
       if (padNodes.has(i)) continue;
       const hd = Math.hypot(a.x - b.x, a.z - b.z);
-      if (hd > 26 || Math.abs(a.y - b.y) > 4.1) continue;
+      if (hd > (H.maxLink || 26) || Math.abs(a.y - b.y) > 4.1) continue;
       if (nearPad(map.pads, a, b)) continue;
       if (isWalkable(a.x, a.y, a.z, b.x, b.y, b.z)) a.links.push({ to: j, cost: hd + Math.abs(b.y - a.y) * 1.5, type: 'walk' });
     }
