@@ -146,7 +146,7 @@ export function screenShake(amp = 10, dur = 0.6) {
 
 // Disco de escudo de energía de un actor (se crea al pedirlo; clearEffects los oculta)
 export function shieldMesh(a) {
-  if (!a._sh) { a._sh = makeShieldDisc(); a._sh.visible = false; scene.add(a._sh); shields.push(a._sh); }
+  if (!a._sh) { a._sh = makeShieldDisc(); a._sh.scale.setScalar(0.85); a._sh.visible = false; scene.add(a._sh); shields.push(a._sh); } // escala = SHIELD_RADIUS
   return a._sh;
 }
 

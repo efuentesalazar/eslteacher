@@ -133,12 +133,13 @@ export function shieldDrain(g, a, amount, at) {
     audio.play('forceField_002', { pos: a.isPlayer ? null : at, vol: 0.55, pitch: 1.3 + Math.random() * 0.4 });
   }
   if (w.ammo[9] <= 0) {
-    w.shield = false; w.shieldLock = 1.8;
+    w.shield = false; w.shieldLock = 2.5;
     FX.burst(_h.set(a.pos.x, a.pos.y + 1.4, a.pos.z), [0x5ad0ff, 0xffffff], 12, 4, 0.12, 0.6, 4);
     audio.play('e_empty', { pos: a.isPlayer ? null : a.pos, vol: 0.7, pitch: 0.8 });
   }
 }
 // Centro del escudo del actor a en _a y su normal (hacia donde mira) en _b
+export const SHIELD_RADIUS = 0.85; // radio del escudo (m): cubre el pecho y la cabeza, no las piernas
 export function shieldPlane(a) {
   aimDir(a.yaw, a.pitch, _b);
   const ey = a.pos.y + (a.crouch ? 1.05 : 1.62) - 0.1;
@@ -158,7 +159,7 @@ function shieldCheck(g, p, dt) {
     if (!(s0 > 0 && s1 <= 0)) continue;
     const u = s0 / (s0 - s1);
     _h.set(p.pos.x + p.vel.x * dt * u, p.pos.y + p.vel.y * dt * u, p.pos.z + p.vel.z * dt * u);
-    if (_h.distanceTo(_a) > 1.05) continue;
+    if (_h.distanceTo(_a) > SHIELD_RADIUS) continue;
     const reflect = (p.splashR > 0 && p.kind !== 'gel' && p.kind !== 'gelbig') || p.kind === 'disc';
     const pos = _h.clone();
     shieldPlane(a); // shieldDrain puede reutilizar _h; recalcular el plano
@@ -167,7 +168,7 @@ function shieldCheck(g, p, dt) {
       p.vel.x -= 2 * dot * _b.x; p.vel.y -= 2 * dot * _b.y; p.vel.z -= 2 * dot * _b.z;
       p.pos.copy(pos).addScaledVector(_b, 0.12); p.sprite.position.copy(p.pos); if (p.mesh) p.mesh.position.copy(p.pos); p.safe = 0;
     }
-    shieldDrain(g, a, 4 + (p.dmg + p.splashDmg * 0.4) * 0.5, pos);
+    shieldDrain(g, a, 6 + (p.dmg + p.splashDmg * 0.4) * 0.8, pos);
     if (p.kind === 'gel' || p.kind === 'gelbig') FX.fizz(pos, 0x9dff7a, 8, 1);
     return reflect ? 2 : 1;
   }

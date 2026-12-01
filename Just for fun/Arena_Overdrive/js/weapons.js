@@ -4,7 +4,7 @@ import * as FX from './effects.js';
 import { audio } from './audio.js';
 import { aimDir, rand, DEG } from './util.js';
 import { rayWorld, rayActor, hitBox, lineOfSight } from './physics.js';
-import { spawnProj, removeProj, shieldPlane, shieldVecs, shieldDrain } from './projectiles.js';
+import { spawnProj, removeProj, shieldPlane, shieldVecs, shieldDrain, SHIELD_RADIUS } from './projectiles.js';
 import { applyDamage } from './combat.js';
 import { bus } from './netbus.js';
 
@@ -100,7 +100,7 @@ function hitscanNow(g, a, dir, range, drain) {
     if (den >= -1e-4) continue;
     const t = ((c.x - _eye.x) * nv.x + (c.y - _eye.y) * nv.y + (c.z - _eye.z) * nv.z) / den;
     if (t <= 0 || t >= best) continue;
-    if (Math.hypot(_eye.x + dir.x * t - c.x, _eye.y + dir.y * t - c.y, _eye.z + dir.z * t - c.z) < 1.05) { best = t; who = null; head = false; blocked = o; }
+    if (Math.hypot(_eye.x + dir.x * t - c.x, _eye.y + dir.y * t - c.y, _eye.z + dir.z * t - c.z) < SHIELD_RADIUS) { best = t; who = null; head = false; blocked = o; }
   }
   if (blocked) { _tl.set(_eye.x + dir.x * best, _eye.y + dir.y * best, _eye.z + dir.z * best); shieldDrain(g, blocked, drain, _tl); }
   return { t: best, actor: who, head, wall: !who && !blocked && tw >= 0, shield: blocked, nx: _n.axis === 0 ? _n.sign : 0, ny: _n.axis === 1 ? _n.sign : 0, nz: _n.axis === 2 ? _n.sign : 0 };
@@ -216,7 +216,7 @@ export function updateWeapon(g, a, dt) {
       if (fire && ammo[3] >= 0.5) {
         w.beamOn = true; w.beamT -= dt;
         eyePos(a, _eye); muzzle(a, dir, _mz);
-        const h = hitscan(g, a, dir, 15, 0.6);
+        const h = hitscan(g, a, dir, 15, 50 * dt); // el rayo gasta el escudo 50 por segundo
         _hit.copy(_eye).addScaledVector(dir, h.t);
         drawLightning(_mz, _hit);
         beamSound(a, dt);
@@ -262,7 +262,7 @@ export function updateWeapon(g, a, dt) {
       if (altDown) { w.zoom = !w.zoom; audio.play('click_001', { vol: 0.4, pitch: 1.6 }); }
       if (fire && w.cd <= 0 && ammo[5] >= 1) {
         w.cd = w.insta ? 0.9 : 1.4; if (!w.insta) ammo[5] -= 1; muzzle(a, dir, _mz);
-        const h = hitscan(g, a, dir, 300, 35);
+        const h = hitscan(g, a, dir, 300, 50);
         _hit.copy(_eye).addScaledVector(dir, h.t);
         FX.beam(_mz, _hit, 0xff4fd8, 0.16, 0.55); FX.beam(_mz, _hit, 0xffffff, 0.045, 0.7);
         FX.flash(_hit, 0xff4fd8, 1.4, 0.3, 2);
@@ -290,7 +290,7 @@ export function updateWeapon(g, a, dt) {
         muzzle(a, dir, _mz); w.cd = 0.05; ammo[6] -= 0.4;
         spread(dir, (0.4 + 5 * w.heat) * DEG, _sd);
         w.heat = Math.min(1, w.heat + 0.045 + dt * 1.2);
-        const h = hitscan(g, a, _sd, 80, 1.2);
+        const h = hitscan(g, a, _sd, 80, 3.5);
         _hit.copy(_eye).addScaledVector(_sd, h.t);
         FX.beam(_mz, _hit, 0xffe14a, 0.03, 0.07);
         if (h.actor) applyDamage(g, h.actor, h.head ? 7 : 5, a, 6, { head: h.head });
@@ -338,11 +338,12 @@ export function updateWeapon(g, a, dt) {
       break;
     }
     case 9: { // Martillo de Impulso
-      const canShield = alt && !fire && !w.charging && w.shieldLock <= 0 && ammo[9] > 2 && w.swingT <= 0;
+      // para levantarlo hace falta al menos 25 de energía (no se puede encender y apagar sin parar)
+      const canShield = alt && !fire && !w.charging && w.shieldLock <= 0 && ammo[9] > (w.shield ? 0 : 25) && w.swingT <= 0;
       if (canShield) {
         if (!w.shield) { w.shield = true; sfx(a, 'forceField_000', 0.7, 1.3); }
-        ammo[9] -= 22 * dt; w.shieldRegenT = 1;
-        if (ammo[9] <= 0) { ammo[9] = 0; w.shield = false; w.shieldLock = 1.8; audio.play('e_empty', { pos: a.isPlayer ? null : a.pos, vol: 0.6, pitch: 0.8 }); }
+        ammo[9] -= 30 * dt; w.shieldRegenT = 1; // dura como máximo ~3,3 s seguidos
+        if (ammo[9] <= 0) { ammo[9] = 0; w.shield = false; w.shieldLock = 2.5; audio.play('e_empty', { pos: a.isPlayer ? null : a.pos, vol: 0.6, pitch: 0.8 }); }
       } else if (w.shield) { w.shield = false; w.shieldRegenT = 0.8; sfx(a, 'forceField_000', 0.4, 0.7); }
       if (!w.shield) {
         if (fire && w.cd <= 0) {
