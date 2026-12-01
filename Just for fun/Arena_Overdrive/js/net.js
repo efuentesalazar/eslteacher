@@ -398,7 +398,7 @@ export const net = {
   clientRecv(raw) {
     const m = JSON.parse(raw), g = this.g;
     switch (m.t) {
-      case 'lobby': this.cfg = m.cfg; this.players = m.players; this.lx = m.votes ? { votes: m.votes, cd: m.cd == null ? null : m.cd, win: m.win || '' } : null; if (this.onLobby) this.onLobby(); break;
+      case 'lobby': this.cfg = m.cfg; this.players = m.players; this.lx = m.votes ? { votes: m.votes, cd: m.cd == null ? null : m.cd, win: m.win || '', bl: m.bl || 'facil' } : null; if (this.onLobby) this.onLobby(); break;
       case 'start': this.inMatch = true; this.api.startClientMatch(m); this.off = null; this.lastSnapAt = performance.now(); break;
       case 's': this.onSnap(g, m); break;
       case 'ev': if (this.inMatch && g.player) for (const e of m.e) { try { this.onEvent(g, e); } catch (er) { console.error('ev', e[0], er); } } break;

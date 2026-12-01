@@ -351,3 +351,10 @@ body.touch select, body.touch .panel input[type=text] { min-height: 40px; }
   body.touch .grid2 { grid-template-columns: 1fr; }
   body.touch .wlist { font-size: 14px; }
 }
+
+/* Sala por Internet: el anfitrión elige los robots */
+#lobby-bots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#lobby-bots .bots-lbl { font-family: var(--f-title); letter-spacing: 0.08em; margin-right: 4px; }
+#lobby-bots .bots-opt { font-family: var(--f-title); font-size: 12px; letter-spacing: 0.08em; padding: 5px 12px; min-height: 32px; border: 2px solid rgba(255,255,255,0.35); background: transparent; color: #fff; cursor: pointer; }
+#lobby-bots .bots-opt.on { border-color: #28e8ff; background: rgba(40,232,255,0.18); color: #28e8ff; }
+#lobby-bots .bots-opt:disabled { opacity: 0.5; cursor: default; }

@@ -21,10 +21,13 @@ const VOTE_SECS = 20;        // cuenta atrás desde el primer voto
 const END_SECS = 10;         // pantalla final antes de volver a la sala
 const VOTE_ALL_SECS = 5;     // si ya votaron todos
 const NO_NET = 'No internet connection to the game service.';
+// Robots que elige el anfitrión antes de la partida: ninguno o con una dificultad
+const BOT_LVLS = [['off', 'No robots'], ['facil', 'Easy'], ['normal', 'Normal'], ['dificil', 'Hard']];
+const BOT_KEY = 'arenaOverdrive.roomBots';
 const KEY = rnd();           // identificador de esta pestaña en la presencia
 // Versión del juego en el nombre de los canales: jugadores con versiones distintas nunca quedan en la misma sala.
 // ?rooms=prueba usa canales aparte (para probar sin cruzarse con alumnos reales).
-export const GAME_VERSION = 3;
+export const GAME_VERSION = 4;
 const NS = ((new URLSearchParams(location.search).get('rooms') || '').replace(/[^a-z0-9]/gi, '').slice(0, 12));
 const CH = 'arena-v' + GAME_VERSION + (NS ? '-' + NS : '');
 
@@ -35,7 +38,7 @@ export const rooms = {
   inRoom: false, room: -1, phase: '', status: '', name: 'Player',
   chan: null, sig: null, hostKey: null, joinT: 0, myMeta: null, migrating: false, retries: 0,
   gchan: null, gready: false, gTrack: null, gsync: 0,
-  endAt: 0, votes: {}, deadline: 0, starting: false, win: '', lastCd: null, tickT: 0, startT: 0, electT: 0, settleT: 0, goneT: 0, detected: null,
+  botLvl: 'facil', endAt: 0, votes: {}, deadline: 0, starting: false, win: '', lastCd: null, tickT: 0, startT: 0, electT: 0, settleT: 0, goneT: 0, detected: null,
 
   init() {
     $('rm-list').onclick = (e) => { const b = e.target.closest('[data-room]'); if (b && !b.disabled) { audio.ui('e_menu_select'); this.enterRoom(+b.dataset.room); } };
@@ -43,6 +46,14 @@ export const rooms = {
     $('vote-list').onclick = (e) => { const b = e.target.closest('[data-vote]'); if (b && !b.disabled) { audio.ui('e_menu_move'); this.castVote(b.dataset.vote); } };
     net.onVote = (id, m) => { if (this.inRoom) this.hostVote(id, m); };
     net.lobbyExtra = () => (this.inRoom ? this.extra() : null);
+    try { const v = localStorage.getItem(BOT_KEY); if (BOT_LVLS.some((l) => l[0] === v)) this.botLvl = v; } catch (e) { /* sin almacenamiento */ }
+    $('lobby-bots').onclick = (e) => { // solo el anfitrión tiene botones aquí
+      const b = e.target.closest('[data-bots]');
+      if (!b || net.role !== 'host' || this.starting || net.inMatch) return;
+      audio.ui('e_menu_move'); this.botLvl = b.dataset.bots;
+      try { localStorage.setItem(BOT_KEY, this.botLvl); } catch (er) { /* sin almacenamiento */ }
+      net.lobbyBroadcast();
+    };
     net.onToLobby = () => { if (this.inRoom) this.resetVotes(); };
     net.onLost = () => (this.inRoom ? (this.hostLost('The host left. A new host is taking over…'), true) : false);
     window.addEventListener('pagehide', () => this.exit());
@@ -268,7 +279,7 @@ export const rooms = {
   extra() {
     const ids = new Set(net.players.map((p) => p.id)), v = {};
     for (const k of Object.keys(this.votes)) if (ids.has(+k)) v[k] = this.votes[k];
-    return { votes: v, cd: this.starting ? 0 : this.cdLeft(), win: this.win };
+    return { votes: v, cd: this.starting ? 0 : this.cdLeft(), win: this.win, bl: this.botLvl };
   },
   allVoted() { return net.players.length > 0 && net.players.every((p) => this.votes[p.id]); },
   castVote(m) {
@@ -306,7 +317,8 @@ export const rooms = {
     const tied = NET_MODES.filter((m) => tally[m] === max), win = tied[Math.floor(Math.random() * tied.length)];
     const maps = mapsForMode(win), map = maps[Math.floor(Math.random() * maps.length)], M = MODES[win];
     this.starting = true; this.deadline = 0; this.win = `${M.name} wins! Map: ${map.name}`;
-    net.setCfg({ mode: win, map: map.id, bots: 5, diff: 'normal', limit: M.limit.def, timeLimit: 8, mut: { instagib: false, lowGrav: false } }); // avisa a todos
+    const bl = this.botLvl;
+    net.setCfg({ mode: win, map: map.id, bots: bl === 'off' ? 0 : 5, diff: bl === 'off' ? 'normal' : bl, limit: M.limit.def, timeLimit: 8, mut: { instagib: false, lowGrav: false } }); // avisa a todos
     clearTimeout(this.startT); this.startT = setTimeout(() => this.launch(win), 2000);
   },
   launch(win) {
@@ -328,7 +340,11 @@ export const rooms = {
     const live = !!net.role, ps = live ? net.players : [{ id: -1, name: this.name }], lx = (live && net.lx) || { votes: {}, cd: null, win: '' };
     $('lobby-count').textContent = `(${ps.length}/${CAP})`;
     setHtml($('lobby-list'), ps.map((p) => `<div class="lp${p.id === net.myId || p.id < 0 ? ' me' : ''}" style="border-left-color:${hex(humanColor(Math.max(0, p.id)))}"><span class="nm">${esc(p.name)}</span>${p.host ? '<span class="tag">HOST</span>' : ''}</div>`).join(''));
-    $('lobby-bots').textContent = 'Robots fill the empty slots when the match starts.';
+    // robots: el anfitrión elige (ninguno, fácil, normal o difícil); los demás ven lo elegido
+    const bl = BOT_LVLS.find((l) => l[0] === (net.role === 'host' ? this.botLvl : lx.bl)) || BOT_LVLS[1];
+    if (net.role === 'host') {
+      setHtml($('lobby-bots'), `<span class="bots-lbl">Robots:</span>${BOT_LVLS.map(([id, t]) => `<button type="button" class="chip bots-opt${id === bl[0] ? ' on' : ''}" data-bots="${id}"${lx.win ? ' disabled' : ''}>${t}</button>`).join('')}`);
+    } else setHtml($('lobby-bots'), bl[0] === 'off' ? 'Robots: <b>none</b> (chosen by the host).' : `Robots: <b>${bl[1]}</b> (chosen by the host). They fill the empty slots.`);
     // botones de voto
     const byId = new Map(ps.map((p) => [p.id, p.name])), tally = {}, who = {};
     for (const k of Object.keys(lx.votes)) { if (!byId.has(+k) || !NET_MODES.includes(lx.votes[k])) continue; const m = lx.votes[k]; tally[m] = (tally[m] || 0) + 1; (who[m] = who[m] || []).push(byId.get(+k)); }
@@ -338,6 +354,6 @@ export const rooms = {
       return `<button class="vote-btn${n && n === max ? ' lead' : ''}${mine === id ? ' mine' : ''}" data-vote="${id}"${off ? ' disabled' : ''}><span class="vn">${esc(M.name)}</span><span class="vc">${n}</span><span class="vd">${esc(desc)}</span>${n ? `<span class="vw">${who[id].map(esc).join(', ')}</span>` : ''}</button>`;
     }).join(''));
     $('vote-cd').textContent = lx.win ? lx.win : lx.cd != null ? `Starting in ${lx.cd}…` : '';
-    $('lobby-msg').textContent = !live || this.phase === 'electing' || this.phase === 'joining' ? this.status : lx.cd == null && !lx.win ? 'Vote for a mode. The match starts 20 seconds after the first vote (alone, you play against robots).' : '';
+    $('lobby-msg').textContent = !live || this.phase === 'electing' || this.phase === 'joining' ? this.status : lx.cd == null && !lx.win ? 'Vote for a mode. The match starts 20 seconds after the first vote (the host chooses the robots).' : '';
   },
 };
