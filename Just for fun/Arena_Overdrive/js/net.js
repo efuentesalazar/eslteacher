@@ -560,6 +560,11 @@ export const net = {
     p.frozen = g.state !== 'playing';
     if (g.state === 'playing' && !g.sudden) g.matchLeft = Math.max(0, g.matchLeft - h);
     updatePlayer(g, p, h);
+    // red de seguridad: si el jugador cae muy por debajo del mapa sin que llegue su muerte, vuelve a un punto de aparición
+    if (p.alive && g.map && p.pos.y < (g.map.killY ?? -60) - 25 && g.map.spawns.length) {
+      const s = g.map.spawns[Math.floor(Math.random() * g.map.spawns.length)];
+      p.pos.set(s.x, s.y + 0.1, s.z); p.vel.set(0, 0, 0);
+    }
     if (g.mode.translocator && p.alive && g.state === 'playing') { if (p.in.tlThrow) this.tlReq = 1; else if (p.in.tlGo) this.tlReq = 2; }
     g.mode.clientStep(g, h);
     if (p.alive) checkPads(g, p);

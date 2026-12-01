@@ -22,6 +22,11 @@ const END_SECS = 10;         // pantalla final antes de volver a la sala
 const VOTE_ALL_SECS = 5;     // si ya votaron todos
 const NO_NET = 'No internet connection to the game service.';
 const KEY = rnd();           // identificador de esta pestaña en la presencia
+// Versión del juego en el nombre de los canales: jugadores con versiones distintas nunca quedan en la misma sala.
+// ?rooms=prueba usa canales aparte (para probar sin cruzarse con alumnos reales).
+export const GAME_VERSION = 3;
+const NS = ((new URLSearchParams(location.search).get('rooms') || '').replace(/[^a-z0-9]/gi, '').slice(0, 12));
+const CH = 'arena-v' + GAME_VERSION + (NS ? '-' + NS : '');
 
 const before = (a, b) => a.t < b.t || (a.t === b.t && a.key < b.key);
 
@@ -76,13 +81,19 @@ export const rooms = {
     this.setMsg(msg || '');
     if (!this.ensureGlobal() && !msg) this.setMsg(NO_NET);
     this.renderPicker();
+    // ¿hay una versión más nueva publicada? (pestañas abiertas desde antes de una actualización)
+    fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+      if (j && j.v > GAME_VERSION && menu.current === 'rooms') {
+        $('rm-msg').innerHTML = 'A new version of the game is available. <button class="btn" type="button" onclick="location.reload()">RELOAD</button>';
+      }
+    }).catch(() => {});
   },
   ensureGlobal() {
     if (this.gchan) return true;
     const sb = supa(); if (!sb) return false;
     // Realtime solo entrega la presencia a quien también la publica: el que solo mira publica {v:1} (no cuenta en ninguna sala)
     if (!this.gTrack) this.gTrack = { v: 1 };
-    const ch = sb.channel('arena-rooms', { config: { presence: { key: KEY } } });
+    const ch = sb.channel(CH + '-rooms', { config: { presence: { key: KEY } } });
     ch.on('presence', { event: 'sync' }, () => this.renderPicker());
     ch.subscribe((st) => {
       if (this.gchan !== ch) return;
@@ -132,7 +143,7 @@ export const rooms = {
     this.myMeta = { n: name, t: this.joinT, h: 0 };
     this.gTrack = { r: i, h: 0, s: 'lobby', m: null };
     if (this.ensureGlobal() && this.gready) this.gchan.track(this.gTrack).catch(() => {});
-    const ch = sb.channel('arena-room-' + i, { config: { presence: { key: KEY }, broadcast: { self: false } } });
+    const ch = sb.channel(CH + '-room-' + i, { config: { presence: { key: KEY }, broadcast: { self: false } } });
     const sig = this.sig = createSignal((payload) => { ch.send({ type: 'broadcast', event: 'sig', payload }); }, KEY);
     ch.on('presence', { event: 'sync' }, () => this.onSync());
     ch.on('broadcast', { event: 'sig' }, ({ payload }) => sig.receive(payload));
