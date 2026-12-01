@@ -57,6 +57,10 @@ const COURSES = [
   { id:"englishweek", num:"English Week", level:"2026", folder:"English Week 2026", icon:"🏆",
     games:[
       { title:"Chest Quest", desc:"Explore the UK, the USA and Australia. Open chests and answer in English!", icon:"🗝️", unit:"English Week", file:"english-week-2026.html", shot:"chest-quest", isNew:true }
+    ]},
+  { id:"fun", num:"Just", level:"for fun", folder:"Just for fun", icon:"🎮",
+    games:[
+      { title:"Arena Overdrive", desc:"Fast 3D arena shooter! Pick one of 6 rooms, vote for the game mode with the other players (Deathmatch, Capture the Flag and more) and battle online. Open chests to find new weapons.", icon:"🔫", unit:"Online · 1-8 players", file:"Arena_Overdrive/index.html", shot:"arena-overdrive", isNew:true }
     ]}
 ];
 /* Capturas de los juegos: assets/games/<shot>.webp (800x450). Para un juego nuevo, agrega su captura ahí. */

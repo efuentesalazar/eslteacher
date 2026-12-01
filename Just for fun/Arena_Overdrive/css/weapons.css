@@ -1,0 +1,35 @@
+/* Miras y estilos propios de cada arma (lo mantiene el programador de armas) */
+
+/* destello de pantalla de la Ojiva y el teletransportador (lo crea effects.js) */
+#fxflash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 15; }
+
+/* 6 · Vórtice: cruz abierta amarilla con anillo punteado (la dispersión crece al disparar) */
+#crosshair.ch-6 i, #crosshair.ch-6 b { background: #ffe14a; box-shadow: 0 0 5px #000, 0 0 6px #ffe14a; }
+#crosshair.ch-6 i:nth-child(1) { top: -22px; height: 7px; width: 2px; left: -1px; } #crosshair.ch-6 i:nth-child(2) { top: 15px; height: 7px; width: 2px; left: -1px; }
+#crosshair.ch-6 i:nth-child(3) { left: -22px; width: 7px; height: 2px; top: -1px; } #crosshair.ch-6 i:nth-child(4) { left: 15px; width: 7px; height: 2px; top: -1px; }
+#crosshair.ch-6::after { content: ''; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border: 2px dashed rgba(255, 225, 74, 0.75); border-radius: 50%; box-shadow: 0 0 4px #000; }
+
+/* 7 · Gel Corrosivo: anillo verde con punto central y marcas hacia abajo (tiro parabólico) */
+#crosshair.ch-7 i, #crosshair.ch-7 b { background: #57ff5a; box-shadow: 0 0 5px #000, 0 0 6px #57ff5a; }
+#crosshair.ch-7 i:nth-child(1) { display: none; }
+#crosshair.ch-7 i:nth-child(2) { top: 14px; height: 10px; width: 3px; left: -1.5px; }
+#crosshair.ch-7 i:nth-child(3) { left: -24px; width: 9px; height: 3px; top: -1.5px; } #crosshair.ch-7 i:nth-child(4) { left: 15px; width: 9px; height: 3px; top: -1.5px; }
+#crosshair.ch-7::after { content: ''; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border: 3px solid rgba(87, 255, 90, 0.55); border-radius: 50% 50% 55% 45%; box-shadow: 0 0 5px #000; }
+
+/* 8 · Disco Sierra: cruz girada 45 grados con cuadrado exterior (rebotes) */
+#crosshair.ch-8 { transform: rotate(45deg); }
+#crosshair.ch-8 i, #crosshair.ch-8 b { background: #ffb02e; box-shadow: 0 0 5px #000, 0 0 6px #ffb02e; }
+#crosshair.ch-8 i:nth-child(1) { top: -24px; height: 12px; } #crosshair.ch-8 i:nth-child(2) { top: 12px; height: 12px; }
+#crosshair.ch-8 i:nth-child(3) { left: -24px; width: 12px; } #crosshair.ch-8 i:nth-child(4) { left: 12px; width: 12px; }
+#crosshair.ch-8::after { content: ''; position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border: 2px solid rgba(255, 176, 46, 0.7); box-shadow: 0 0 4px #000; }
+
+/* 9 · Martillo de Impulso: círculo violeta grueso (alcance corto), sin marcas */
+#crosshair.ch-9 i { display: none; }
+#crosshair.ch-9 b { background: #c08cff; box-shadow: 0 0 5px #000, 0 0 8px #c08cff; }
+#crosshair.ch-9::after { content: ''; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border: 4px solid rgba(192, 140, 255, 0.6); border-radius: 50%; box-shadow: 0 0 6px #000, inset 0 0 8px rgba(192, 140, 255, 0.5); }
+
+/* 10 · Ojiva Celeste: doble anillo celeste con marcas largas */
+#crosshair.ch-10 i, #crosshair.ch-10 b { background: #8ad4ff; box-shadow: 0 0 5px #000, 0 0 8px #8ad4ff; }
+#crosshair.ch-10 i:nth-child(1) { top: -44px; height: 22px; width: 2px; left: -1px; } #crosshair.ch-10 i:nth-child(2) { top: 22px; height: 22px; width: 2px; left: -1px; }
+#crosshair.ch-10 i:nth-child(3) { left: -44px; width: 22px; height: 2px; top: -1px; } #crosshair.ch-10 i:nth-child(4) { left: 22px; width: 22px; height: 2px; top: -1px; }
+#crosshair.ch-10::after { content: ''; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border: 2px solid rgba(138, 212, 255, 0.9); border-radius: 50%; box-shadow: 0 0 6px #000, 0 0 0 8px rgba(138, 212, 255, 0.25); }
