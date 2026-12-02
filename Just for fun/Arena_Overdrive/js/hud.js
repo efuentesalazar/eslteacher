@@ -1,7 +1,8 @@
 // Interfaz en pantalla (HUD): salud, munición, marcador, avisos, marcadores de modo
 import * as THREE from 'three';
 import * as WP from './weapons.js';
-import { fmtTime, angDiff } from './util.js';
+import { fmtTime, angDiff, aimDir, DEG } from './util.js';
+import { rayWorld, rayActor } from './physics.js';
 import { TEAMS, teamOf } from './modes/common.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,12 +19,29 @@ const ord = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const _v = new THREE.Vector3();
 const markerPool = [];
+const _e = new THREE.Vector3(), _d = new THREE.Vector3();
+let dmgOn = true, lowCur = -1, lowPrev = false;
+const dnPool = []; let dnNext = 0;
+const DN_POOL = 10;
+
+// ¿Hay algo (pared, suelo o robot) justo donde apuntas dentro del alcance del arma? (un solo cálculo por cuadro, solo el jugador local)
+function aimInRange(g, p, range) {
+  WP.eyePos(p, _e); aimDir(p.yaw, p.pitch, _d);
+  if (rayWorld(_e.x, _e.y, _e.z, _d.x, _d.y, _d.z, range, null) >= 0) return true;
+  for (const o of g.actors) {
+    if (o === p || !o.alive) continue;
+    if (rayActor(_e.x, _e.y, _e.z, _d.x, _d.y, _d.z, o, range, null) >= 0) return true;
+  }
+  return false;
+}
 
 export const hud = {
   init() {
     for (const id of ['hud', 'vignette', 'dmgInd', 'scope', 'crosshair', 'chargeBar', 'loadedPips', 'hitmarker', 'timer', 'rank', 'fragsInfo', 'lblRank', 'lblFrags', 'feed', 'banner', 'bannerMain', 'bannerSub',
       'toast', 'pickup', 'powerBox', 'powerT', 'hpNum', 'hpBar', 'arNum', 'arBar', 'weaponbar', 'ammoBox', 'wName', 'ammoNum', 'respawn', 'countdown', 'scoreboard', 'sbBody', 'lockhint',
-      'teambar', 'modehud', 'msR', 'msB', 'msRi', 'msBi', 'mMid', 'markers', 'specmsg', 'netping']) el[id] = $(id);
+      'teambar', 'modehud', 'msR', 'msB', 'msRi', 'msBi', 'mMid', 'markers', 'specmsg', 'netping', 'dmgNums', 'lowAmmo', 'scopeZoom']) el[id] = $(id);
+    el.dmgNums.innerHTML = ''; dnPool.length = 0;
+    for (let i = 0; i < DN_POOL; i++) { const sp = document.createElement('span'); el.dmgNums.appendChild(sp); dnPool.push(sp); }
     el.stats = $('stats');
     el.weaponbar.innerHTML = '';
     this.slots = [];
@@ -39,6 +57,8 @@ export const hud = {
     el.feed.innerHTML = ''; el.dmgInd.innerHTML = ''; el.respawn.textContent = ''; el.countdown.textContent = ''; el.specmsg.textContent = '';
     el.scoreboard.classList.remove('on'); vig = 0; el.vignette.style.opacity = 0; el.banner.style.opacity = 0; el.banner.classList.remove('show');
     for (const k in cache) delete cache[k];
+    for (const sp of dnPool) sp.className = '';
+    lowCur = -1; lowPrev = false; el.lowAmmo.classList.remove('show');
     for (const m of markerPool) m.style.display = 'none';
   },
 
@@ -46,6 +66,24 @@ export const hud = {
     el.hitmarker.classList.remove('head', 'kill');
     if (kill) el.hitmarker.classList.add('kill'); else if (head) el.hitmarker.classList.add('head');
     el.hitmarker.classList.add('on'); hitT = 0.12;
+  },
+  // número de daño flotante junto a la mira (golpes seguidos de la misma arma continua al mismo robot se suman en un solo número)
+  damageNumber(dmg, head, wid, vid) {
+    if (!dmgOn || !dnPool.length || !(dmg > 0)) return;
+    const now = performance.now(), win = wid === 3 || wid === 6 ? 300 : 80;
+    let n = null;
+    for (const sp of dnPool) if (sp._vid === vid && sp._wid === wid && now - sp._t < win) { n = sp; break; }
+    if (n) { n._sum += dmg; n._head = n._head || head; }
+    else {
+      n = dnPool[dnNext]; dnNext = (dnNext + 1) % dnPool.length;
+      n._sum = dmg; n._head = head; n._vid = vid; n._wid = wid;
+      n.style.marginLeft = Math.round((Math.random() - 0.5) * 56) + 'px';
+    }
+    n._t = now;
+    n.textContent = String(Math.max(1, Math.round(n._sum)));
+    n.style.fontSize = ((n._head ? 30 : 20) + Math.min(14, n._sum * 0.25)) + 'px';
+    n.className = n._head ? 'head' : '';
+    void n.offsetWidth; n.classList.add('go'); // reinicia la animación
   },
   hurt(dmg, att, victim) {
     vig = Math.min(0.95, vig + dmg / 70 + 0.12);
@@ -130,9 +168,31 @@ export const hud = {
     const a = w.ammo[w.cur];
     setText('wName', def.name.toUpperCase() + (def.noAmmo ? ' · SHIELD' : ''));
     setText('ammoNum', def.noAmmo ? Math.floor(a) + '%' : a >= 900 ? '∞' : String(Math.floor(a)));
-    el.crosshair.className = 'ch-' + w.cur;
-    el.crosshair.style.opacity = p.alive && !w.zoom ? 1 : 0;
+    dmgOn = g.opts.dmgNums !== false;
+    // mira dinámica: Vórtice y Fragmentadora muestran su dispersión real (en píxeles); Arco Voltaico y Martillo se apagan fuera de alcance
+    const showCh = p.alive && !w.zoom;
+    let oor = false;
+    if (showCh) {
+      if (w.cur === 3) oor = !aimInRange(g, p, 15);
+      else if (w.cur === 9) oor = !aimInRange(g, p, 3);
+      else if (w.cur === 6 || w.cur === 2) {
+        const deg = w.cur === 6 ? 0.4 + 5 * w.heat : 5.5;
+        const r = Math.max(w.cur === 6 ? 9 : 12, Math.round(Math.tan(deg * DEG) / Math.tan(g.camera.fov * DEG / 2) * window.innerHeight / 2));
+        const key = w.cur + ':' + r;
+        if (cache.chR !== key) { cache.chR = key; el.crosshair.style.setProperty('--r', r + 'px'); }
+      }
+    }
+    const cls = 'ch-' + w.cur + (oor ? ' oor' : '');
+    if (cache.chCls !== cls) { cache.chCls = cls; el.crosshair.className = cls; }
+    if (cache.chOn !== showCh) { cache.chOn = showCh; el.crosshair.style.opacity = showCh ? 1 : 0; }
     el.scope.classList.toggle('on', w.zoom && p.alive);
+    if (w.zoom) setText('scopeZoom', 'ZOOM ' + WP.ZOOM_LABEL[w.zl | 0]);
+    // poca munición (no aplica a las armas que se regeneran ni a la Ojiva)
+    const low = w.cur >= 2 && w.cur <= 8 && a < 900 && a <= def.max * 0.2;
+    if (lowCur !== w.cur) { lowCur = w.cur; lowPrev = low; }
+    else if (low && !lowPrev) { lowPrev = true; retrig(el.lowAmmo, 'show'); }
+    else if (!low) lowPrev = false;
+    if (cache.low !== low) { cache.low = low; el.ammoNum.classList.toggle('low', low); }
     for (let i = 1; i <= NUM(); i++) {
       const s = this.slots[i - 1];
       s.classList.toggle('own', !!w.owned[i]); s.classList.toggle('cur', (w.pending || w.cur) === i);

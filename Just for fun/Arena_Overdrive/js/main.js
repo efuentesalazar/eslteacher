@@ -12,7 +12,7 @@ import { createItems, updateItems, resetItems, dropWeapon } from './items.js';
 import { makeActor, spawnActor, checkPads, checkHazard } from './actors.js';
 import { updatePlayer } from './player.js';
 import { BOT_ROSTER, DIFF, initBotAI, createBotVisual, updateBotVisual, removeBotVisual, updateBot } from './bots.js';
-import { updateWeapon } from './weapons.js';
+import { updateWeapon, ZOOM_FOV } from './weapons.js';
 import { updateProjectiles, clearProjectiles } from './projectiles.js';
 import { ViewModel } from './viewmodel.js';
 import { hud } from './hud.js';
@@ -26,6 +26,7 @@ import { lobby } from './lobby.js';
 import { rooms } from './rooms.js';
 import { touch, TOUCH } from './touch.js';
 import { updateMotionFx } from './motionfx.js';
+import { updateTrajectory } from './trajectory.js';
 
 const g = {
   opts: loadOpts(), actors: [], projectiles: [], items: [], player: null, time: 0, state: 'loading', paused: false,
@@ -472,7 +473,7 @@ function updateCamera(dt) {
     else if (p.alive) {
       camera.position.set(p.pos.x, p.pos.y + (p.crouch ? 1.05 : 1.62) + p.camOff, p.pos.z);
       camera.rotation.set(p.pitch, p.yaw, 0);
-      if (p.w.zoom) hFov = 26; else if (p.sprinting) hFov += 8; // al correr se abre un poco la vista
+      if (p.w.zoom) hFov = ZOOM_FOV[p.w.zl | 0]; else if (p.sprinting) hFov += 8; // al correr se abre un poco la vista
     } else {
       camera.position.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
       const k = p.killer && p.killer !== p && p.killer.alive ? p.killer : null;
@@ -549,6 +550,7 @@ function tick(dt) {
   if (!g.paused) FX.updateEffects(dt);
   if (g.map) { g.map.update(g.time + flyT); for (const pm of g.map.padMeshes) pm.ring.rotation.z += dt * 2; }
   updateCamera(dt);
+  updateTrajectory(g);
   if (inMatch && g.player) {
     vm.update(g, dt);
     hud.update(g, dt);

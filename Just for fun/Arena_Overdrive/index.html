@@ -30,11 +30,19 @@
 <div id="hud" class="hidden">
   <div id="vignette"></div>
   <div id="dmgInd"></div>
-  <div id="scope"></div>
+  <div id="scope">
+    <svg id="scopeRet" viewBox="-100 -100 200 200" aria-hidden="true">
+      <g class="sr-dark"><path d="M-100 0H-9M9 0H100M0 -100V-9M0 9V100"/><path d="M-50 -3V3M-25 -2V2M25 -2V2M50 -3V3M-3 -50H3M-2 -25H2M2 25H-2M3 50H-3M-75 -2V2M75 -2V2M-2 -75H2M-2 75H2"/></g>
+      <g class="sr-lite"><path d="M-100 0H-9M9 0H100M0 -100V-9M0 9V100"/><path d="M-50 -3V3M-25 -2V2M25 -2V2M50 -3V3M-3 -50H3M-2 -25H2M2 25H-2M3 50H-3M-75 -2V2M75 -2V2M-2 -75H2M-2 75H2"/></g>
+    </svg>
+    <b id="scopeDot"></b>
+    <span id="scopeZoom">ZOOM x3</span>
+  </div>
   <div id="crosshair" class="ch-1"><i></i><i></i><i></i><i></i><b></b></div>
   <div id="chargeBar"><span></span></div>
   <div id="loadedPips"></div>
   <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+  <div id="dmgNums"></div>
 
   <div id="topbar">
     <div class="tb-box"><small>TIME</small><div id="timer">00:00</div></div>
@@ -61,7 +69,7 @@
     <div class="stat ar"><small>ARMOR</small><b id="arNum">0</b><div class="bar"><span id="arBar"></span></div></div>
   </div>
   <div id="weaponbar"></div>
-  <div id="ammoBox"><small id="wName">PULSAR</small><b id="ammoNum">60</b></div>
+  <div id="ammoBox"><small id="wName">PULSAR</small><b id="ammoNum">60</b><em id="lowAmmo">LOW AMMO</em></div>
 
   <div id="lockhint" class="hidden">Click to capture the mouse</div>
   <div id="respawn"></div>
@@ -119,6 +127,7 @@
       <label>Music volume <input id="opt-music" type="range" min="0" max="1" step="0.05"><em id="v-music"></em></label>
       <label>Invert Y axis <input id="opt-invert" type="checkbox"></label>
       <label>Announcer <input id="opt-announcer" type="checkbox"></label>
+      <label>Damage numbers <input id="opt-dmgnums" type="checkbox"></label>
       <label class="touch-only">Touch aim speed <input id="opt-tsens" type="range" min="0.5" max="4" step="0.1"><em id="v-tsens"></em></label>
       <label>Graphics quality <select id="opt-quality"><option value="high">High</option><option value="low">Low (no shadows)</option></select></label>
       <div class="row"><button class="btn primary back" data-back="prev">BACK</button></div>

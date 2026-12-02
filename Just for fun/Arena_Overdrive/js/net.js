@@ -389,7 +389,7 @@ export const net = {
     return {
       hp: Math.ceil(a.health), ar: Math.ceil(a.armor), al: a.alive ? 1 : 0, rs: a.alive ? 0 : q1(Math.max(0, a.respawnAt - g.time)),
       k: a.killer ? a.killer.id : -1, dr: a.deathReason || '', dd: q1(Math.max(0, a.ddUntil - g.time)), fz: a.frozen ? 1 : 0,
-      w: { c: w.cur, pn: w.pending, l: w.last, o: own, am, ch: q2(w.charge), cg: w.charging ? 1 : 0, ld: w.loaded, z: w.zoom ? 1 : 0, sh: w.shield ? 1 : 0, sp: q2(w.spin), sw: q2(w.swingT), gd: w.guide ? 1 : 0 },
+      w: { c: w.cur, pn: w.pending, l: w.last, o: own, am, ch: q2(w.charge), cg: w.charging ? 1 : 0, ld: w.loaded, z: w.zoom ? 1 : 0, sh: w.shield ? 1 : 0, sp: q2(w.spin), ht: q2(w.heat), sw: q2(w.swingT), gd: w.guide ? 1 : 0 },
       kn: a.kickN | 0, kp: a.kickP || 0, ep: a.netEp,
     };
   },
@@ -470,7 +470,7 @@ export const net = {
     }
     w.last = mw.l;
     for (let i = 1; i <= NUM_WEAPONS; i++) { w.owned[i] = !!(mw.o & (1 << i)); w.ammo[i] = mw.am[i - 1]; }
-    w.charge = mw.ch; w.charging = !!mw.cg; w.loaded = mw.ld; w.zoom = !!mw.z; w.shield = !!mw.sh; w.spin = mw.sp;
+    w.charge = mw.ch; w.charging = !!mw.cg; w.loaded = mw.ld; w.zoom = !!mw.z; w.shield = !!mw.sh; w.spin = mw.sp; w.heat = mw.ht || 0;
     w.guide = mw.gd ? { dead: false } : null;
     if (mw.sw > w.swingT + 0.05) w.swingT = mw.sw;
     if (me.kn !== this.kn) {
@@ -502,7 +502,7 @@ export const net = {
       case 'ban': hud.banner(e[1], e[2], e[3]); break;
       case 'toast': hud.toast(e[1]); break;
       case 'pick': hud.pickup(e[1], e[2]); break;
-      case 'hit': hud.hitMarker(!!e[1], !!e[2]); audio.play(e[1] ? 'e_headshot' : 'e_hitmarker', { vol: e[1] ? 0.7 : 0.9 }); break;
+      case 'hit': hud.hitMarker(!!e[1], !!e[2]); if (e[3] > 0) hud.damageNumber(e[3], !!e[1], e[4], e[5]); audio.play(e[1] ? 'e_headshot' : 'e_hitmarker', { vol: e[1] ? 0.7 : 0.9 }); break;
       case 'hurt': hud.hurt(e[1], e[2] >= 0 ? this.actorById(e[2]) : null, p); audio.play('e_hurt', { vol: 0.9 }); break;
       case 'cd': hud.countdown(e[1]); break;
       case 'say': announcer.say(e[1], e[2], e[3] ? { queue: true } : undefined); break;

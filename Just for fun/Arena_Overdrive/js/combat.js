@@ -13,15 +13,18 @@ export function applyDamage(g, v, dmg, att, wid, o = {}) {
   const self = att === v;
   if (o.knock) { v.vel.add(o.knock); if (o.knock.y > 1) v.onGround = false; } // empuje (martillo, etc.)
   if (att && !self && g.mode && g.mode.teams && att.team === v.team) return false; // sin fuego amigo
+  const dmg0 = dmg;
   if (att && !self && g.mutators && g.mutators.instagib) dmg = 9999; // Instagib: un impacto elimina
   if (att && !self && att.ddUntil > g.time) dmg *= 2;
+  const shown = dmg >= 9999 ? dmg0 : dmg; // número flotante del atacante: el daño del arma (no el 9999 de Instagib)
   if (v.armor > 0) { const ab = Math.min(v.armor, dmg * 0.667); v.armor -= ab; dmg -= ab; }
   v.health -= dmg;
   v.lastHitBy = att; v.lastHitT = g.time;
   if (att && att.isPlayer && !self) {
     g.hud.hitMarker(!!o.head, v.health <= 0);
+    g.hud.damageNumber(shown, !!o.head, wid, v.id);
     audio.play(o.head ? 'e_headshot' : 'e_hitmarker', { vol: o.head ? 0.7 : 0.9 });
-  } else if (att && att.remote && !self) bus.toActor(att, ['hit', o.head ? 1 : 0, v.health <= 0 ? 1 : 0]);
+  } else if (att && att.remote && !self) bus.toActor(att, ['hit', o.head ? 1 : 0, v.health <= 0 ? 1 : 0, Math.round(shown), wid | 0, v.id]);
   if (v.isPlayer) {
     g.hud.hurt(dmg, att, v);
     audio.play('e_hurt', { vol: 0.9 });

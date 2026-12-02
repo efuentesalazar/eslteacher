@@ -5,9 +5,10 @@
 
 /* 6 · Vórtice: cruz abierta amarilla con anillo punteado (la dispersión crece al disparar) */
 #crosshair.ch-6 i, #crosshair.ch-6 b { background: #ffe14a; box-shadow: 0 0 5px #000, 0 0 6px #ffe14a; }
-#crosshair.ch-6 i:nth-child(1) { top: -22px; height: 7px; width: 2px; left: -1px; } #crosshair.ch-6 i:nth-child(2) { top: 15px; height: 7px; width: 2px; left: -1px; }
-#crosshair.ch-6 i:nth-child(3) { left: -22px; width: 7px; height: 2px; top: -1px; } #crosshair.ch-6 i:nth-child(4) { left: 15px; width: 7px; height: 2px; top: -1px; }
-#crosshair.ch-6::after { content: ''; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border: 2px dashed rgba(255, 225, 74, 0.75); border-radius: 50%; box-shadow: 0 0 4px #000; }
+#crosshair.ch-6 { --r: 14px; }
+#crosshair.ch-6 i:nth-child(1) { top: calc(-1 * var(--r) - 8px); height: 7px; width: 2px; left: -1px; } #crosshair.ch-6 i:nth-child(2) { top: calc(var(--r) + 1px); height: 7px; width: 2px; left: -1px; }
+#crosshair.ch-6 i:nth-child(3) { left: calc(-1 * var(--r) - 8px); width: 7px; height: 2px; top: -1px; } #crosshair.ch-6 i:nth-child(4) { left: calc(var(--r) + 1px); width: 7px; height: 2px; top: -1px; }
+#crosshair.ch-6::after { content: ''; position: absolute; left: calc(-1 * var(--r)); top: calc(-1 * var(--r)); width: calc(2 * var(--r)); height: calc(2 * var(--r)); box-sizing: border-box; border: 2px dashed rgba(255, 225, 74, 0.75); border-radius: 50%; box-shadow: 0 0 4px #000; }
 
 /* 7 · Gel Corrosivo: anillo verde con punto central y marcas hacia abajo (tiro parabólico) */
 #crosshair.ch-7 i, #crosshair.ch-7 b { background: #57ff5a; box-shadow: 0 0 5px #000, 0 0 6px #57ff5a; }

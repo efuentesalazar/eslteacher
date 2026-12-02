@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { input } from './input.js';
 import { stepActor } from './actors.js';
 import { setCrouch, hitBox } from './physics.js';
-import { selectWeapon, NUM_WEAPONS } from './weapons.js';
+import { selectWeapon, NUM_WEAPONS, ZOOM_FOV } from './weapons.js';
 import { audio } from './audio.js';
 import * as FX from './effects.js';
 import { clamp } from './util.js';
@@ -21,9 +21,11 @@ function nearWall(a) {
 
 export function updatePlayer(g, a, dt) {
   const o = g.opts;
-  // mirada (siempre, incluso congelado en la cuenta regresiva)
+  // nivel de zoom de la Lanza (solo visual y local): vuelve al primero al cerrar la mira, cambiar de arma o morir
+  if (!a.w.zoom || !a.alive) a.w.zl = 0;
+  // mirada (siempre, incluso congelado en la cuenta regresiva); con zoom la sensibilidad es proporcional al FOV actual
   if (input.locked && a.alive) {
-    const sens = 0.0022 * o.sens * (a.w.zoom ? 0.35 : 1);
+    const sens = 0.0022 * o.sens * (a.w.zoom ? ZOOM_FOV[a.w.zl | 0] / o.fov : 1);
     a.yaw -= input.mdx * sens;
     a.pitch -= input.mdy * sens * (o.invertY ? -1 : 1);
     a.pitch = clamp(a.pitch, -1.5, 1.5);
@@ -72,7 +74,13 @@ export function updatePlayer(g, a, dt) {
     // armas
     for (let i = 1; i <= NUM_WEAPONS; i++) if (input.pressed.has('Digit' + (i % 10))) selectWeapon(a, i);
     if (input.pressed.has('KeyQ')) selectWeapon(a, a.w.last);
-    if (input.wheel) {
+    // con la mira abierta, la rueda (adelante = más zoom) o el botón ZOOM táctil cambian el nivel en vez de cambiar de arma
+    if (a.w.zoom) {
+      const zl0 = a.w.zl | 0;
+      if (input.wheel) a.w.zl = clamp(zl0 + (input.wheel < 0 ? 1 : -1), 0, ZOOM_FOV.length - 1);
+      if (input.pressed.has('ZoomCycle')) a.w.zl = (zl0 + 1) % ZOOM_FOV.length;
+      if (a.w.zl !== zl0) audio.play('click_001', { vol: 0.3, pitch: 1.3 + 0.2 * a.w.zl });
+    } else if (input.wheel) {
       const dir = input.wheel > 0 ? 1 : -1;
       let id = a.w.pending || a.w.cur;
       for (let k = 0; k < NUM_WEAPONS; k++) { id = ((id - 1 + dir + NUM_WEAPONS) % NUM_WEAPONS) + 1; if (a.w.owned[id]) { selectWeapon(a, id); break; } }

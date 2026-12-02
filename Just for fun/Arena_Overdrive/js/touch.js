@@ -5,6 +5,7 @@
 import { input } from './input.js';
 import { menu } from './menu.js';
 import { hud } from './hud.js';
+import { ZOOM_LABEL } from './weapons.js';
 
 const fine = window.matchMedia('(pointer: fine)').matches;
 export const TOUCH = window.__touch !== undefined ? !!window.__touch : (window.matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !fine));
@@ -33,10 +34,12 @@ export const touch = {
       this.base = el('div', 'tj-base', 'hidden', '<div id="tj-knob"></div>'),
       this.btn('tb-fire', 'FIRE', 'fire'), this.btn('tb-alt', 'ALT', 'alt'),
       this.btn('tb-jump', '&#9650;', 'jump'), this.btn('tb-crouch', '&#9660;', 'crouch'),
+      this.btn('tb-zoom', '<span>ZOOM<br>x3</span>', 'zoom', 'hidden'),
       this.btn('tb-tp1', 'E', 'tp1', 'tp hidden'), this.btn('tb-tp2', 'F', 'tp2', 'tp hidden'),
       this.btn('tb-pause', '&#10074;&#10074;', 'pause'), this.btn('tb-score', '&#9776;', 'score'),
     );
     this.knob = layer.querySelector('#tj-knob');
+    this.zoomBtn = layer.querySelector('#tb-zoom');
     this.hint = el('div', 'touch-hint', 'hidden', HINT);
     this.rot = el('div', 'rotate', '', '<div class="rot-ph"></div><b>Rotate your phone to play</b><span>The game works in landscape</span>');
     body.append(surf, layer, this.hint, this.rot);
@@ -121,6 +124,7 @@ export const touch = {
       case 'fire': input.mouse[0] = on; break;
       case 'alt': input.mouse[2] = on; break;
       case 'jump': this.setKey('Space', on); break;
+      case 'zoom': if (on) input.pressed.add('ZoomCycle'); break;
       case 'tp1': if (on) input.pressed.add('KeyE'); break;
       case 'tp2': if (on) input.pressed.add('KeyF'); break;
       case 'pause': if (on && input.locked) input.unlock(); break;
@@ -150,6 +154,10 @@ export const touch = {
     const tl = !!(g.mode && g.mode.translocator) && g.state === 'playing';
     this.layer.querySelector('#tb-tp1').classList.toggle('hidden', !tl);
     this.layer.querySelector('#tb-tp2').classList.toggle('hidden', !tl);
+    // botón ZOOM: solo con la mira de la Lanza abierta; muestra el nivel actual y lo cambia (x3 > x6 > x12 > x3)
+    const zp = g.player, zon = !!(zp && zp.alive && zp.w.zoom && g.state === 'playing');
+    if (zon !== this.zoomOn) { this.zoomOn = zon; this.zoomBtn.classList.toggle('hidden', !zon); }
+    if (zon) { const zt = '<span>ZOOM<br>' + ZOOM_LABEL[zp.w.zl | 0] + '</span>'; if (zt !== this.zoomTxt) { this.zoomTxt = zt; this.zoomBtn.innerHTML = zt; } }
     this.hint.classList.toggle('hidden', !(g.time < 9 && (g.state === 'countdown' || g.state === 'playing')));
     // apuntar: lo acumulado se entrega suavizado (60% por cuadro)
     if (input.locked && (this.acc.x || this.acc.y)) {

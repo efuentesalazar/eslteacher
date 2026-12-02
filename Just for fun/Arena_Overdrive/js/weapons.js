@@ -24,6 +24,9 @@ export const WEAPONS = [null,
   { id: 10, name: 'Sky Warhead', color: 0x8ad4ff, model: 'w10', max: 1, start: 1, pick: 1, ammoBox: 0, icon: '☄', super: true },
 ];
 export const SWITCH_TIME = 0.32;
+// Lanza de Fotones: 3 niveles de zoom (FOV horizontal en grados y etiqueta). El nivel es solo visual y local (w.zl): el anfitrión decide los impactos
+export const ZOOM_FOV = [26, 13, 6.5];
+export const ZOOM_LABEL = ['x3', 'x6', 'x12'];
 // Munición mínima para poder disparar (por arma); si baja de eso, el actor cambia de arma
 const MINAMMO = [0, 1, 1, 0.5, 1, 1, 0.4, 1, 1, 0, 1];
 
@@ -32,7 +35,7 @@ export function newWeaponState(g) {
   const w = {
     owned: new Array(n).fill(false), ammo: new Array(n).fill(0),
     cur: 1, last: 1, pending: 0, switchT: 0, cd: 0, charge: 0, charging: false, loaded: 0, loadT: 0,
-    zoom: false, prevAlt: false, beamT: 0, beamOn: false, beamSnd: 0, loopSrc: null, muzzleT: 0, recoil: 0, lastFire: 0,
+    zoom: false, zl: 0, prevAlt: false, beamT: 0, beamOn: false, beamSnd: 0, loopSrc: null, muzzleT: 0, recoil: 0, lastFire: 0,
     spin: 0, spinSnd: false, heat: 0, shots: 0, swingT: 0, shield: false, shieldLock: 0, shieldRegenT: 0,
     guide: null, beacon: null, tlCd: 0, insta: false,
   };
@@ -106,6 +109,27 @@ function hitscanNow(g, a, dir, range, drain) {
   return { t: best, actor: who, head, wall: !who && !blocked && tw >= 0, shield: blocked, nx: _n.axis === 0 ? _n.sign : 0, ny: _n.axis === 1 ? _n.sign : 0, nz: _n.axis === 2 ? _n.sign : 0 };
 }
 
+// Vista previa del tiro parabólico (Gel Corrosivo y granada de la Fragmentadora): mismo origen, velocidad y gravedad
+// que el proyectil real de updateWeapon. Rellena out {pos, vel, grav, life, splash} y devuelve false si el arma no lanza nada.
+export function previewLaunch(a, out) {
+  const w = a.w;
+  let speed, up, grav, life, splash, vm, conv;
+  if (w.cur === 7 && w.ammo[7] >= 1) {
+    conv = true; vm = 0.4;
+    if (w.charging) { speed = 22; up = 0.05; grav = 12; life = 5; splash = 2.4 + 0.2 * Math.max(1, w.loaded); }
+    else { speed = 24; up = 0.07; grav = 16; life = 4; splash = 3; }
+  } else if (w.cur === 2 && w.ammo[2] >= 1) { conv = false; vm = 0.5; speed = 21; up = 0.22; grav = 18; life = 1.7; splash = 4.5; }
+  else return false;
+  aimDir(a.yaw, a.pitch, _dir);
+  muzzle(a, _dir, _mz);
+  if (conv) shotDir(a, _dir, _sd); else _sd.copy(_dir);
+  _sd.y += up; _sd.normalize();
+  out.pos.copy(_mz);
+  out.vel.copy(_sd).multiplyScalar(speed).addScaledVector(a.vel, vm);
+  out.grav = grav; out.life = life; out.splash = splash;
+  return true;
+}
+
 export function selectWeapon(a, id) {
   const w = a.w;
   if (!w.owned[id] || id === w.cur || w.pending === id) return false;
@@ -150,7 +174,7 @@ export function updateWeapon(g, a, dt) {
   a.lastTime = g.time;
   w.cd = Math.max(0, w.cd - dt); w.muzzleT = Math.max(0, w.muzzleT - dt); w.recoil = Math.max(0, w.recoil - dt * 7);
   w.swingT = Math.max(0, w.swingT - dt); w.shieldLock = Math.max(0, w.shieldLock - dt); w.tlCd = Math.max(0, w.tlCd - dt);
-  w.heat = Math.max(0, w.heat - dt * 1.2);
+  if (!(w.cur === 6 && a.in.fire)) w.heat = Math.max(0, w.heat - dt * 1.5); // el Vórtice solo se enfría al soltar el gatillo
   if (w.switchT > 0) {
     w.switchT -= dt;
     if (w.pending && w.switchT <= SWITCH_TIME * 0.5) { w.last = w.cur; w.cur = w.pending; w.pending = 0; }
@@ -289,7 +313,7 @@ export function updateWeapon(g, a, dt) {
       if (wantSpin && w.spin >= 1 && w.cd <= 0) {
         muzzle(a, dir, _mz); w.cd = 0.05; ammo[6] -= 0.4;
         spread(dir, (0.4 + 5 * w.heat) * DEG, _sd);
-        w.heat = Math.min(1, w.heat + 0.045 + dt * 1.2);
+        w.heat = Math.min(1, w.heat + 0.025); // ~2 s de fuego seguido = dispersión máxima (ráfagas cortas = precisas)
         const h = hitscan(g, a, _sd, 80, 3.5);
         _hit.copy(_eye).addScaledVector(_sd, h.t);
         FX.beam(_mz, _hit, 0xffe14a, 0.03, 0.07);
