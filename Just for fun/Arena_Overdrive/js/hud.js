@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as WP from './weapons.js';
 import { fmtTime, angDiff, aimDir, DEG } from './util.js';
-import { rayWorld, rayActor } from './physics.js';
+import { rayWorld, rayActor, lineOfSight } from './physics.js';
 import { TEAMS, teamOf } from './modes/common.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +23,9 @@ const _e = new THREE.Vector3(), _d = new THREE.Vector3();
 let dmgOn = true, lowCur = -1, lowPrev = false;
 const dnPool = []; let dnNext = 0;
 const DN_POOL = 10;
+// barras de vida sobre los demás (una por actor, máx. 12)
+const HB_POOL = 12, HB_RANGE = 70, HB_LOS_DT = 0.1;
+const hbPool = []; let hbClock = 0, hbShown = 0;
 
 // ¿Hay algo (pared, suelo o robot) justo donde apuntas dentro del alcance del arma? (un solo cálculo por cuadro, solo el jugador local)
 function aimInRange(g, p, range) {
@@ -39,7 +42,8 @@ export const hud = {
   init() {
     for (const id of ['hud', 'vignette', 'dmgInd', 'scope', 'crosshair', 'chargeBar', 'loadedPips', 'hitmarker', 'timer', 'rank', 'fragsInfo', 'lblRank', 'lblFrags', 'feed', 'banner', 'bannerMain', 'bannerSub',
       'toast', 'pickup', 'powerBox', 'powerT', 'hpNum', 'hpBar', 'arNum', 'arBar', 'weaponbar', 'ammoBox', 'wName', 'ammoNum', 'respawn', 'countdown', 'scoreboard', 'sbBody', 'lockhint',
-      'teambar', 'modehud', 'msR', 'msB', 'msRi', 'msBi', 'mMid', 'markers', 'specmsg', 'netping', 'dmgNums', 'lowAmmo', 'scopeZoom']) el[id] = $(id);
+      'teambar', 'modehud', 'msR', 'msB', 'msRi', 'msBi', 'mMid', 'markers', 'specmsg', 'netping', 'dmgNums', 'lowAmmo', 'scopeZoom', 'hbars']) el[id] = $(id);
+    el.hbars.innerHTML = ''; hbPool.length = 0; hbShown = 0;
     el.dmgNums.innerHTML = ''; dnPool.length = 0;
     for (let i = 0; i < DN_POOL; i++) { const sp = document.createElement('span'); el.dmgNums.appendChild(sp); dnPool.push(sp); }
     el.stats = $('stats');
@@ -60,6 +64,8 @@ export const hud = {
     for (const sp of dnPool) sp.className = '';
     lowCur = -1; lowPrev = false; el.lowAmmo.classList.remove('show');
     for (const m of markerPool) m.style.display = 'none';
+    for (const b of hbPool) { b.classList.remove('on'); b._on = false; b._a = null; }
+    hbShown = 0;
   },
 
   hitMarker(head, kill) {
@@ -154,6 +160,81 @@ export const hud = {
     for (let i = list.length; i < markerPool.length; i++) markerPool[i].style.display = 'none';
   },
 
+  // barras de vida sobre los demás: solo si están vivos, de frente, a menos de 70 m y a la vista (sin ver a través de paredes)
+  healthBars(g, cam, dt) {
+    const p = g.player;
+    const on = g.opts.hpBars !== false && !!p && !!cam && g.state === 'playing' && (p.alive || p.out);
+    if (!on) { if (hbShown) { for (const b of hbPool) if (b._on) { b._on = false; b.classList.remove('on'); } hbShown = 0; } return; }
+    hbClock += dt;
+    cam.updateMatrixWorld();
+    const W = window.innerWidth, H = window.innerHeight, scope = !!(p.w.zoom && p.alive), cx = W / 2, cy = H / 2;
+    const cp = cam.position;
+    let n = 0, best = -1, bestD = 1e9;
+    for (const a of g.actors) {
+      if (a === p) continue;
+      if (n >= HB_POOL) break;
+      let b = hbPool[n];
+      if (!b) {
+        b = document.createElement('div'); b.className = 'hb';
+        b.innerHTML = '<i class="hb-t"></i><i class="hb-f"></i><u></u>';
+        b._t = b.children[0]; b._f = b.children[1]; b._ar = b.children[2];
+        b._on = false; b._a = null; b._los = false; b._next = 0; b._tr = 1; b._trq = -1; b._r = -1; b._ra = -1; b._cls = ''; b._bk = ''; b._tf = ''; b._hold = 0; b._ok = false;
+        el.hbars.appendChild(b); hbPool.push(b);
+      }
+      n++;
+      if (b._a !== a) { b._a = a; b._los = false; b._next = hbClock + (n % 6) * 0.017; b._r = -1; b._ra = -1; b._bk = '?'; }
+      b._ok = false;
+      if (!a.alive || a.out || a.hpNet === false) continue;
+      const hx = a.pos.x, hy = a.pos.y + (a.crouch ? 2.4 : 2.55), hz = a.pos.z; // encima del nombre flotante (que está a 2,25 m)
+      const dist = Math.hypot(hx - cp.x, hy - cp.y, hz - cp.z);
+      if (dist > HB_RANGE) continue;
+      _v.set(hx, hy, hz).project(cam);
+      if (_v.z > 1 || Math.abs(_v.x) > 1.05 || Math.abs(_v.y) > 1.05) continue;
+      // línea de visión de la cámara al pecho (o a la cabeza), cada ~0.1 s y escalonada entre actores
+      if (hbClock >= b._next) {
+        b._next = hbClock + HB_LOS_DT;
+        b._los = lineOfSight(cp.x, cp.y, cp.z, a.pos.x, a.pos.y + a.height * 0.55, a.pos.z) || lineOfSight(cp.x, cp.y, cp.z, hx, a.pos.y + a.height, hz);
+      }
+      if (!b._los) continue;
+      b._ok = true; b._sx = (_v.x * 0.5 + 0.5) * W; b._sy = (-_v.y * 0.5 + 0.5) * H; b._dist = dist;
+      if (scope) { const d = Math.hypot(b._sx - cx, b._sy - cy); if (d < bestD) { bestD = d; best = n - 1; } }
+    }
+    for (let i = n; i < hbPool.length; i++) { hbPool[i]._ok = false; hbPool[i]._a = null; }
+    let shown = 0;
+    for (let i = 0; i < hbPool.length; i++) {
+      const b = hbPool[i], a = b._a;
+      const vis = b._ok && (!scope || i === best);
+      if (!vis) { if (b._on) { b._on = false; b.classList.remove('on'); } continue; }
+      shown++;
+      const snap = !b._on;
+      // salud (verde/amarillo/rojo) y estela de daño (se encoge en ~0.4 s)
+      const hp = a.health > 0 ? a.health : 0, r = Math.min(1, hp / 100);
+      if (snap) { b._tr = r; b._hold = 0; }
+      else if (r < b._r - 0.001) b._hold = 0.12;
+      if (r >= b._tr) b._tr = r;
+      else { b._hold -= dt; if (b._hold <= 0) b._tr = Math.max(r, b._tr - dt * (0.25 + (b._tr - r) * 3)); }
+      const rq = Math.round(r * 200) / 200;
+      if (rq !== b._r) { b._r = rq; b._f.style.transform = 'scaleX(' + rq + ')'; }
+      const tq = Math.round(b._tr * 200) / 200;
+      if (tq !== b._trq) { b._trq = tq; b._t.style.transform = 'scaleX(' + tq + ')'; }
+      const cls = hp > 100 ? 'hb-f o' : r > 0.6 ? 'hb-f g' : r >= 0.3 ? 'hb-f y' : 'hb-f r';
+      if (cls !== b._cls) { b._cls = cls; b._f.className = cls; }
+      const arq = Math.round(Math.min(1, (a.armor > 0 ? a.armor : 0) / 150) * 100) / 100;
+      if (arq !== b._ra) { b._ra = arq; b._ar.style.transform = 'scaleX(' + arq + ')'; b._ar.style.opacity = arq > 0 ? 1 : 0; }
+      // equipos: borde con el color del equipo; los aliados se ven más chicos y tenues
+      const tm = !!g.mode.teams && a.team >= 0, ally = tm && a.team === p.team;
+      const bk = (tm ? a.team : -1) + (ally ? 'a' : '');
+      if (bk !== b._bk) { b._bk = bk; b.style.borderColor = tm ? teamOf(a.team).css : ''; b.classList.toggle('ally', ally); }
+      // posición y tamaño según la distancia (con límites)
+      let s = Math.max(0.62, Math.min(1.2, 1.3 - b._dist * 0.012));
+      if (ally) s *= 0.8;
+      const tf = 'translate(' + Math.round(b._sx) + 'px,' + Math.round(b._sy - 3) + 'px) scale(' + s.toFixed(2) + ') translate(-50%,-100%)';
+      if (tf !== b._tf) { b._tf = tf; b.style.transform = tf; }
+      if (snap) { b._on = true; b.classList.add('on'); }
+    }
+    hbShown = shown;
+  },
+
   update(g, dt) {
     const p = g.player, m = g.mode;
     if (vig > 0) { vig = Math.max(0, vig - dt * 0.9); el.vignette.style.opacity = vig; }
@@ -243,6 +324,7 @@ export const hud = {
       setText('fragsInfo', `${p.frags} / ${lim}`);
     }
     if (m.markers && g.camera && p.alive) this.markers(m.markers(g), g.camera); else this.markers([], g.camera);
+    this.healthBars(g, g.camera, dt);
   },
 };
 

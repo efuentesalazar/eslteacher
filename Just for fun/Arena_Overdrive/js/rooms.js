@@ -27,7 +27,7 @@ const BOT_KEY = 'arenaOverdrive.roomBots';
 const KEY = rnd();           // identificador de esta pestaña en la presencia
 // Versión del juego en el nombre de los canales: jugadores con versiones distintas nunca quedan en la misma sala.
 // ?rooms=prueba usa canales aparte (para probar sin cruzarse con alumnos reales).
-export const GAME_VERSION = 7;
+export const GAME_VERSION = 8;
 const NS = ((new URLSearchParams(location.search).get('rooms') || '').replace(/[^a-z0-9]/gi, '').slice(0, 12));
 const CH = 'arena-v' + GAME_VERSION + (NS ? '-' + NS : '');
 

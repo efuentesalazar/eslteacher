@@ -7,7 +7,7 @@ import { net } from './net.js';
 
 const KEY = 'arenaOverdrive.opts.v1';
 export const DEFAULTS = {
-  sens: 1, invertY: false, announcer: true, dmgNums: true, fov: 90, sfx: 0.8, music: 0.4, quality: 'high', bots: 5, diff: 'normal', time: 8,
+  sens: 1, invertY: false, announcer: true, dmgNums: true, hpBars: true, fov: 90, sfx: 0.8, music: 0.4, quality: 'high', bots: 5, diff: 'normal', time: 8,
   mode: 'tct', map: 'nucleo', limits: {}, mut: { instagib: false, lowGrav: false },
 };
 
@@ -94,6 +94,7 @@ export const menu = {
     const inv = $('opt-invert'); inv.checked = o.invertY; inv.onchange = () => { o.invertY = inv.checked; };
     const ann = $('opt-announcer'); ann.checked = o.announcer !== false; ann.onchange = () => { o.announcer = ann.checked; saveOpts(o); };
     const dn = $('opt-dmgnums'); dn.checked = o.dmgNums !== false; dn.onchange = () => { o.dmgNums = dn.checked; saveOpts(o); };
+    const hb = $('opt-hpbars'); hb.checked = o.hpBars !== false; hb.onchange = () => { o.hpBars = hb.checked; saveOpts(o); };
     const q = $('opt-quality'); q.value = o.quality; q.onchange = () => { o.quality = q.value; h.onQuality(); saveOpts(o); };
     // ---- pausa y final ----
     $('btn-resume').onclick = () => { audio.ui('click_001'); h.onResume(); };

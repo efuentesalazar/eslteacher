@@ -358,7 +358,8 @@ export const net = {
     for (const a of g.actors) {
       const fl = (a.alive ? 1 : 0) | (a.crouch ? 2 : 0) | (a.in.fire ? 4 : 0) | (a.in.alt ? 8 : 0) | (a.onGround ? 16 : 0) | (a.ddUntil > g.time ? 32 : 0) | (a.w.shield ? 64 : 0) | (a.protUntil > g.time ? 128 : 0);
       const row = [a.id, q2(a.pos.x), q2(a.pos.y), q2(a.pos.z), q3(a.yaw), q3(a.pitch), fl, a.w.cur, a.frags, a.deaths, q1(a.vel.x), q1(a.vel.z)];
-      if (mid === 'ctf') row.push(a.caps | 0); else if (mid === 'lms') row.push((a.lives & 31) | (a.out ? 32 : 0)); // capturas / vidas y eliminado
+      row.push(mid === 'ctf' ? a.caps | 0 : mid === 'lms' ? (a.lives & 31) | (a.out ? 32 : 0) : 0, // [12] capturas / vidas y eliminado
+        Math.max(0, Math.min(255, Math.ceil(a.health))), Math.max(0, Math.min(255, Math.ceil(a.armor)))); // [13] salud y [14] armadura (barras de vida)
       A.push(row);
     }
     const P = [];
@@ -422,7 +423,8 @@ export const net = {
     for (const r of m.a) {
       const a = this.actorById(r[0]); if (!a) continue;
       a.frags = r[8]; a.deaths = r[9];
-      if (r.length > 12) { if (g.mode.id === 'ctf') a.caps = r[12]; else { a.lives = r[12] & 31; a.out = !!(r[12] & 32); } }
+      if (r.length > 12) { if (g.mode.id === 'ctf') a.caps = r[12]; else if (g.mode.id === 'lms') { a.lives = r[12] & 31; a.out = !!(r[12] & 32); } }
+      if (r.length > 14) { a.health = r[13]; a.armor = r[14]; a.hpNet = true; } else a.hpNet = false; // anfitrión antiguo: sin barras de vida
       if (a === g.player) continue;
       const b = a.buf || (a.buf = []);
       b.push({ t: m.ts, x: r[1], y: r[2], z: r[3], yaw: r[4], pit: r[5], fl: r[6], vx: r[10], vz: r[11] });
