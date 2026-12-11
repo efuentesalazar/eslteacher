@@ -111,6 +111,7 @@
     "chest-quest-ew": { V: "VOCAB", G: "GRAM", R: "READ_EXP" },
     "runeward": { VOC: "VOCAB", GRAM: "GRAM", READ: "READ_EXP", INF: "READ_INF", LIST: "LISTEN", ORD: "WRITE" },
     "talk-buddy": { TXT: "CONV", SPK: "CONV" },
+    "spelling-bee": { EASY: "PRON", MED: "PRON", HARD: "PRON", EXP: "PRON", ABC: "PRON" },
     "portada": { MEAN: "VOCAB", REV: "VOCAB", GAP: "VOCAB", WRIT: "WRITE", PRON: "PRON" },
     "challenge-zone": { SCR: "WRITE", USE: "GRAM", VOC: "VOCAB", MIS: "GRAM", WF: "VOCAB", DICT: "DICT", READ: "READ_EXP" }
   };

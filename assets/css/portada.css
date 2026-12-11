@@ -508,10 +508,10 @@ body.projecting nav,body.projecting .tabbar,body.projecting #hud{display:none}
   .reveal{opacity:1;transform:none}
 }
 
-/* Talk Buddy (sección 05b): el chat vive en Talk_Buddy/ y se carga aquí en un iframe al presionar Start */
-.talkbuddy{max-width:900px}
-.tb-feats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.tb-feats span{background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600}
-#tb-frame{display:block;width:100%;height:min(74vh,700px);border:0;border-radius:16px;background:transparent}
-#tb-frame.hidden{display:none}
+/* Spelling Bee (sección 05b): la práctica vive en Spelling_Bee/ y se carga aquí en un iframe al presionar Start */
+.spellbee{max-width:900px}
+.sb-feats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.sb-feats span{background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600}
+#sb-frame{display:block;width:100%;height:min(80vh,760px);border:0;border-radius:16px;background:transparent}
+#sb-frame.hidden{display:none}
 @media (max-width:900px){ .tabbar a,.tabbar button{font-size:10px} }

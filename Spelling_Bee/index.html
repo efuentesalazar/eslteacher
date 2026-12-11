@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spelling Bee · Deletreo oral en inglés · eslteacher.cl</title>
+<meta name="description" content="Practica el deletreo oral en inglés letra por letra: di cada letra en voz alta y recibe consejos de pronunciación.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lexend:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="../assets/js/eslt-log.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="back" href="/">← eslteacher.cl</a>
+  <h1><span aria-hidden="true">🐝</span> Spelling Bee</h1>
+  <span class="sub">Deletreo oral · Spell it out loud</span>
+</header>
+
+<main>
+  <div id="nosr" class="notice hidden" role="alert">
+    Usa Chrome o Edge (computador o Android) o Safari en iPhone para grabar tu voz. Aquí puedes escuchar las palabras y el deletreo, pero no grabar.
+  </div>
+
+  <div class="chips" role="group" aria-label="Mode · Modo">
+    <button class="chip on" data-mode="practice" aria-pressed="true">Practice · Práctica</button>
+    <button class="chip" data-mode="competition" aria-pressed="false">Competition · Competencia</button>
+    <button class="chip" data-mode="alphabet" aria-pressed="false">Alphabet · Alfabeto</button>
+    <button class="chip proj-btn" id="proj" aria-pressed="false" aria-label="Projector mode · Modo proyector" title="Projector · Proyector">📺</button>
+  </div>
+
+  <section class="panel" id="stage" aria-label="Spelling stage">
+    <div class="chips" id="lvlrow" role="group" aria-label="Level · Nivel">
+      <button class="chip on" data-level="easy" aria-pressed="true">Easy</button>
+      <button class="chip" data-level="medium" aria-pressed="false">Medium</button>
+      <button class="chip" data-level="hard" aria-pressed="false">Hard</button>
+      <button class="chip" data-level="expert" aria-pressed="false">Expert</button>
+      <button class="chip showw" id="showw" aria-pressed="false">👁 Show word · Ver palabra</button>
+    </div>
+    <div class="chips hidden" id="setrow" role="group" aria-label="Letters · Letras">
+      <button class="chip on" data-set="hard" aria-pressed="true">Hard letters · Difíciles</button>
+      <button class="chip" data-set="weak" aria-pressed="false">Your hard letters · Tus letras difíciles</button>
+      <button class="chip" data-set="all" aria-pressed="false">A–Z</button>
+    </div>
+
+    <div id="compbar" class="compbar hidden"></div>
+    <div id="nowords" class="notice hidden">No se encontró el banco de palabras (words.js). · Word bank not found.</div>
+
+    <div id="play">
+      <div class="tiles" id="tiles" aria-label="Letters"></div>
+      <div id="meta" class="meta hidden"></div>
+      <div id="helps" class="helps hidden" role="group" aria-label="Hints · Pistas">
+        <button class="btn sm ghost" data-help="def">📖 Definition</button>
+        <button class="btn sm ghost" data-help="pos">🏷 Part of speech</button>
+        <button class="btn sm ghost" data-help="es">💬 Español</button>
+      </div>
+      <div id="hints" class="hints" aria-live="polite"></div>
+      <div class="audio">
+        <button class="btn sm ghost" id="b-listen">🔊 Listen</button>
+        <button class="btn sm ghost" id="b-spell">🔤 Hear spelling</button>
+        <button class="btn sm ghost" id="b-slow">🐢 Slow</button>
+      </div>
+      <div class="recrow">
+        <button class="btn big talk" id="rec">● Spell it · Deletrea</button>
+        <button class="btn ghost hidden" id="redo">↺ Start over</button>
+      </div>
+      <p class="status" id="status" aria-live="polite"></p>
+    </div>
+
+    <div id="compend" class="compend hidden" aria-live="polite"></div>
+    <div id="result" class="result" aria-live="polite"></div>
+    <div id="drill" class="drill hidden"></div>
+  </section>
+
+  <section class="panel weak" aria-labelledby="weak-h">
+    <h2 id="weak-h">Your hard letters · Tus letras difíciles</h2>
+    <div id="weak-body"></div>
+  </section>
+</main>
+
+<script src="words.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

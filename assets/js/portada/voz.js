@@ -417,3 +417,15 @@ function align(tw, hw){
   return out;
 }
 
+/* =====================================================================
+   SPELLING BEE — la práctica de deletreo (Spelling_Bee/?embed=1) se carga solo al presionar Start
+   ===================================================================== */
+(() => {
+  const btn = document.getElementById("sb-open"), fr = document.getElementById("sb-frame");
+  if (!btn || !fr) return;
+  btn.addEventListener("click", () => {
+    if (!fr.src) fr.src = "Spelling_Bee/index.html?embed=1";
+    fr.classList.remove("hidden");
+    document.getElementById("sb-intro").classList.add("hidden");
+  });
+})();
