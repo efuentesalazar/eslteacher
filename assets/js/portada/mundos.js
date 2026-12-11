@@ -133,7 +133,8 @@ const FX = {
   aurora: () => specks(13, 120, { color:"#fff", rmax:1.8, ymax:480, dur:[2,5] }),
   forest: () => specks(5, 45, { color:"#ffe58a", rmin:1.5, rmax:3.5, cls:"firefly", ymin:350, ymax:880, dur:[3,7] }),
   zone:   () => zoneFX(),
-  talk:   () => specks(37, 60, { color:["#ffe2a8","#fff","#ffb3d9"], rmax:2.2, cls:"rise", dur:[8,15] })
+  talk:   () => specks(37, 60, { color:["#ffe2a8","#fff","#ffb3d9"], rmax:2.2, cls:"rise", dur:[8,15] }),
+  spell:  () => specks(41, 50, { color:["#ffd84a","#fff6c2","#ffb347"], rmax:2.4, cls:"rise", dur:[9,16] })
 };
 /* Disparos láser de la Challenge Zone: cada rayo cruza de un jugador a otro y deja una chispa al impactar.
    [x1, y1, x2, y2, color, retraso en segundos, duración] */
@@ -165,6 +166,8 @@ function zoneFX(){
 
 /* Construir el escenario y el HUD */
 const sections = [...document.querySelectorAll("main section")];
+// Spelling Bee: fondo spell.webp (creado con Canva); si no carga, usa el dibujo de respaldo de Talk Buddy
+SCENES.spell = SCENES.talk;
 const stage = $("stage");
 // En celular se usan fondos más livianos (assets/mundos/m/)
 const bgFolder = matchMedia("(max-width: 760px)").matches ? "assets/mundos/m/" : "assets/mundos/";
