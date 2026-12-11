@@ -174,7 +174,64 @@ function adviceBlind(entry, pos) {
   return "La palabra lleva " + E + " aquí, no " + G + ". (Error de escritura.)";
 }
 
-if (typeof module !== "undefined") module.exports = { parseLetters: parseLetters, parseDetailed: parseDetailed, parseBest: parseBest, alignSeq: alignSeq, alignScore: alignScore, diagnose: diagnose, adviceBlind: adviceBlind, LETTERS: LETTERS, CONF: CONF };
+/* =====================================================================
+   Voz (speechSynthesis) a prueba de celulares
+   - Elige la voz una sola vez (y de nuevo si el navegador avisa que cambiaron).
+   - En celular usa solo voces instaladas en el equipo: las voces "de red"
+     (p. ej. "Google US English") se descargan de internet en cada palabra y tardan.
+   - Solo llama a cancel() si algo está sonando, y espera un instante antes de hablar:
+     en Chrome para Android, speak() justo después de cancel() se atrasa o se pierde.
+   - Si el navegador nunca avisa que terminó (pasa en Android), un temporizador sigue solo.
+   ===================================================================== */
+function makeSpeaker(synth, Utter, env) {
+  env = env || {};
+  var setT = env.setTimeout || setTimeout, clearT = env.clearTimeout || clearTimeout;
+  var mobile = !!env.mobile, voice = null, picked = false, tok = 0, timers = [];
+  var NICE = /natural|google|aria|jenny|samantha/i;
+  function choose() {
+    var vs = []; try { vs = synth.getVoices() || []; } catch (e) { }
+    var us = vs.filter(function (v) { return /^en[-_]US/i.test(v.lang); });
+    var local = us.filter(function (v) { return v.localService !== false; });
+    if (mobile) voice = local.filter(function (v) { return NICE.test(v.name); })[0] || local[0] || null;   // sin voz: el equipo usa su voz en inglés por defecto
+    else voice = us.filter(function (v) { return NICE.test(v.name); })[0] || us[0] || vs.filter(function (v) { return /^en/i.test(v.lang); })[0] || null;
+    picked = vs.length > 0;
+  }
+  function later(fn, ms) { var id = setT(fn, ms); timers.push(id); return id; }
+  function clearAll() { while (timers.length) clearT(timers.pop()); }
+  function stop() {
+    tok++; clearAll();
+    var busy = false; try { busy = synth.speaking || synth.pending; } catch (e) { }
+    if (busy) try { synth.cancel(); } catch (e) { }
+    return busy;
+  }
+  /* items: [{t, rate, pause}]; opts: {onFail, onDone} */
+  function say(items, opts) {
+    opts = opts || {};
+    var wasBusy = stop(), my = tok, i = 0;
+    if (!picked) choose();
+    function done() { if (my === tok && opts.onDone) opts.onDone(); }
+    function next() {
+      if (my !== tok) return;
+      if (i >= items.length) { done(); return; }
+      var it = items[i++], rate = it.rate || 0.9, u = new Utter(it.t), advanced = false;
+      u.lang = "en-US"; u.rate = rate; if (voice) u.voice = voice;
+      var go = function () { if (advanced || my !== tok) return; advanced = true; later(next, it.pause || 0); };
+      u.onend = go;
+      u.onerror = function (e) {
+        if (e && e.error === "not-allowed") { advanced = true; if (opts.onFail) opts.onFail(); done(); return; }
+        go();
+      };
+      // red de seguridad: unos 2,5 s + el largo del texto, más largo si es lento
+      later(go, 2500 + Math.round(String(it.t).length * 160 / rate));
+      try { if (synth.paused) synth.resume(); synth.speak(u); } catch (e) { go(); }
+    }
+    // si no había nada sonando, se habla en el mismo toque (iPhone exige que sea dentro del toque)
+    if (wasBusy) later(next, 80); else next();
+  }
+  return { say: say, stop: stop, refresh: choose, voice: function () { return voice; } };
+}
+
+if (typeof module !== "undefined") module.exports = { parseLetters: parseLetters, parseDetailed: parseDetailed, parseBest: parseBest, alignSeq: alignSeq, alignScore: alignScore, diagnose: diagnose, adviceBlind: adviceBlind, LETTERS: LETTERS, CONF: CONF, makeSpeaker: makeSpeaker };
 
 /* =====================================================================
    3. Interfaz
@@ -220,34 +277,30 @@ if (typeof document !== "undefined") (function initApp() {
     }).join("") + '</ul><button class="btn sm" id="weak-go">🎯 Practice them · Practícalas</button>';
   }
 
-  /* ---------- voz: speechSynthesis ---------- */
-  var synth = window.speechSynthesis, spTok = 0;
-  function pickVoice() {
-    if (!synth) return null;
-    var vs = synth.getVoices() || [], us = vs.filter(function (v) { return /en[-_]US/i.test(v.lang); });
-    return us.filter(function (v) { return /natural|google|aria|jenny|samantha/i.test(v.name); })[0] || us[0] || vs.filter(function (v) { return /^en/i.test(v.lang); })[0] || null;
+  /* ---------- voz: speechSynthesis (ver makeSpeaker) ---------- */
+  var synth = window.speechSynthesis, isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ""));
+  var voz = synth && window.SpeechSynthesisUtterance ? makeSpeaker(synth, window.SpeechSynthesisUtterance, { mobile: isMobile }) : null;
+  var speakingBtn = null;
+  function markBtn(b) {
+    if (speakingBtn) speakingBtn.classList.remove("speaking");
+    speakingBtn = b || null; if (speakingBtn) speakingBtn.classList.add("speaking");
   }
-  function stopSpeech() { spTok++; if (synth) try { synth.cancel(); } catch (e) { } }
+  function stopSpeech() { markBtn(null); if (voz) voz.stop(); }
   /* items: [{t, rate, pause}] */
-  function say(items, onFail) {
-    if (!synth) return; stopSpeech(); var tok = spTok, i = 0;
-    (function next() {
-      if (tok !== spTok || i >= items.length) return;
-      var it = items[i++], u = new SpeechSynthesisUtterance(it.t);
-      u.lang = "en-US"; u.rate = it.rate || 0.9; var v = pickVoice(); if (v) u.voice = v;
-      var advanced = false, go = function () { if (advanced) return; advanced = true; setTimeout(next, it.pause || 0); };
-      u.onend = go;
-      u.onerror = function (e) { if (e && e.error === "not-allowed" && onFail) onFail(); go(); };
-      try { synth.speak(u); } catch (e) { go(); }
-    })();
+  function say(items, onFail, btn) {
+    if (!voz) return;
+    markBtn(btn);   // el botón se marca al tiro, así el alumno ve que la página respondió
+    voz.say(items, { onFail: function () { markBtn(null); if (onFail) onFail(); }, onDone: function () { markBtn(null); } });
   }
-  function sayWord(rate) { if (st.cur) say([{ t: st.cur.w, rate: rate || 0.9 }]); }
-  function saySpelling() {
-    if (!st.cur) return; var w = st.cur.w, it = [{ t: w, rate: 0.9, pause: 600 }];
-    w.split("").forEach(function (c) { it.push({ t: c.toUpperCase() + ".", rate: 0.8, pause: 450 }); });
-    it.push({ t: w, rate: 0.9 }); say(it);
+  function sayWord(rate, btn) { if (st.cur) say([{ t: st.cur.w, rate: rate || 0.9 }], null, btn); }
+  function saySpelling(btn) {
+    if (!st.cur) return; var w = st.cur.w;
+    // 3 frases en vez de una por letra: en celular cada frase nueva demora en partir
+    var letters = w.split("").map(function (c) { return c.toUpperCase() + "."; }).join(" ");
+    say([{ t: w, rate: 0.9, pause: 500 }, { t: letters, rate: 0.75, pause: 500 }, { t: w, rate: 0.9 }], null, btn);
   }
-  function sayLetter(l) { say([{ t: SPOKEN[l] || l, rate: 0.8 }]); }
+  function sayLetter(l, btn) { say([{ t: SPOKEN[l] || l, rate: 0.8 }], null, btn); }
   function autoSpeak() {
     st.needAuto = false;
     say([{ t: st.cur.w, rate: 0.9 }], function () { st.needAuto = true; });
@@ -256,7 +309,10 @@ if (typeof document !== "undefined") (function initApp() {
     if (st.needAuto && st.cur && st.blind && st.view === "ready" && st.mode !== "alphabet") autoSpeak();
     st.needAuto = false;
   }, true);
-  if (synth && synth.onvoiceschanged !== undefined) synth.onvoiceschanged = function () { };
+  if (synth && voz) {
+    voz.refresh();
+    try { synth.addEventListener("voiceschanged", voz.refresh); } catch (e) { synth.onvoiceschanged = voz.refresh; }
+  }
 
   /* ---------- sesión de reconocimiento (grabación continua) ---------- */
   var S = null;
@@ -625,9 +681,9 @@ if (typeof document !== "undefined") (function initApp() {
   $("proj").addEventListener("click", function () {
     var on = document.body.classList.toggle("proj"); $("proj").setAttribute("aria-pressed", on); $("proj").classList.toggle("on", on);
   });
-  $("b-listen").addEventListener("click", function () { if (st.mode === "alphabet") sayLetter(st.letter); else sayWord(0.9); });
-  $("b-slow").addEventListener("click", function () { sayWord(0.5); });
-  $("b-spell").addEventListener("click", saySpelling);
+  $("b-listen").addEventListener("click", function () { var b = $("b-listen"); if (st.mode === "alphabet") sayLetter(st.letter, b); else sayWord(0.9, b); });
+  $("b-slow").addEventListener("click", function () { sayWord(0.5, $("b-slow")); });
+  $("b-spell").addEventListener("click", function () { saySpelling($("b-spell")); });
   $("rec").addEventListener("click", startRec);
   $("redo").addEventListener("click", function () {
     sessionAbort(); st.cells = []; setStatus(""); renderAll(); startRec();
@@ -641,7 +697,7 @@ if (typeof document !== "undefined") (function initApp() {
   });
   document.addEventListener("click", function (e) {
     var t = e.target;
-    var say = t.closest && t.closest("[data-say]"); if (say) { sayLetter(say.getAttribute("data-say")); return; }
+    var say = t.closest && t.closest("[data-say]"); if (say) { sayLetter(say.getAttribute("data-say"), say); return; }
     var pr = t.closest && t.closest("[data-practice]"); if (pr) { openDrill(pr.getAttribute("data-practice")); return; }
     var act = t.closest && t.closest("[data-act]");
     if (act) {
@@ -653,7 +709,7 @@ if (typeof document !== "undefined") (function initApp() {
       return;
     }
     if (t.id === "weak-go") { st.set = "weak"; setMode("alphabet"); return; }
-    if (t.id === "dr-rec") drillRec(); else if (t.id === "dr-hear") sayLetter(st.drillLetter);
+    if (t.id === "dr-rec") drillRec(); else if (t.id === "dr-hear") sayLetter(st.drillLetter, t);
     else if (t.id === "dr-close") { sessionAbort(); $("drill").classList.add("hidden"); $("drill").innerHTML = ""; }
   });
 

@@ -52,6 +52,7 @@ main{max-width:var(--wrap);margin:0 auto;padding:12px clamp(14px,4vw,24px) 48px;
 .btn.sm{min-height:44px;padding:8px 14px;font-size:12px;border-radius:12px}
 .btn.big{min-height:64px;font-size:18px;padding:14px 28px;flex:1;max-width:440px}
 .btn.live{--b:var(--red);--bd:var(--red-d);--fg:#fff;animation:pulse 1.2s infinite}
+.btn.speaking{--b:var(--accent);--bd:var(--accent-d);--fg:var(--ink);animation:pulse 1.2s infinite}
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;filter:none}
 @keyframes pulse{50%{box-shadow:0 4px 0 var(--bd),0 0 0 8px rgba(255,75,75,.25)}}
 
