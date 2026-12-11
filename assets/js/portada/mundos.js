@@ -361,7 +361,7 @@ document.addEventListener("click", e => {
 addEventListener("popstate", () => goTo(location.hash.slice(1) || ids[0], { push: false, origin: { x: innerWidth / 2, y: innerHeight / 2 } }));
 
 // Botón "siguiente mundo" al final de cada sección
-const NAMES = { hero: "Home · Inicio", worlds: "Worlds", word: "Word of the day", challenge: "Quick challenge", zone: "Challenge Zone", speak: "Speak", talk: "Talk Buddy", how: "How to play" };
+const NAMES = { hero: "Home · Inicio", worlds: "Games", word: "Word of the day", challenge: "Quick challenge", zone: "Challenge Zone", speak: "Speak", how: "How to play" };
 sections.forEach((s, k) => {
   if (k === 0 || k === sections.length - 1) return;
   const n = sections[k + 1], a = document.createElement("a");
