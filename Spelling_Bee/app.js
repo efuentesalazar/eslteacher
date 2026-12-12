@@ -198,10 +198,10 @@ function makeSpeaker(synth, Utter, env) {
   }
   function later(fn, ms) { var id = setT(fn, ms); timers.push(id); return id; }
   function clearAll() { while (timers.length) clearT(timers.pop()); }
-  function stop() {
+  function stop(hard) {   // hard: cancelar siempre (antes de abrir el micrófono)
     tok++; clearAll();
     var busy = false; try { busy = synth.speaking || synth.pending; } catch (e) { }
-    if (busy) try { synth.cancel(); } catch (e) { }
+    if (busy || hard) try { synth.cancel(); } catch (e) { }
     return busy;
   }
   /* items: [{t, rate, pause}]; opts: {onFail, onDone} */
@@ -231,7 +231,45 @@ function makeSpeaker(synth, Utter, env) {
   return { say: say, stop: stop, refresh: choose, voice: function () { return voice; } };
 }
 
-if (typeof module !== "undefined") module.exports = { parseLetters: parseLetters, parseDetailed: parseDetailed, parseBest: parseBest, alignSeq: alignSeq, alignScore: alignScore, diagnose: diagnose, adviceBlind: adviceBlind, LETTERS: LETTERS, CONF: CONF, makeSpeaker: makeSpeaker };
+/* =====================================================================
+   Lectura de resultados del reconocedor, igual en computador, Android y iPhone
+   - Usa e.resultIndex: en Android la lista de resultados puede volver a empezar en 0
+     y antes se ignoraba todo lo que venía después del primer resultado.
+   - Si el mismo resultado llega dos veces seguidas (en menos de 400 ms), se cuenta una vez.
+   - Si Android repite lo anterior y agrega letras ("c o" después de "c"), se toma solo lo nuevo.
+   - Guarda lo último escuchado sin confirmar: si el navegador termina sin confirmarlo
+     (pasa en iPhone), se usa igual (flush).
+   ===================================================================== */
+function makeResultReader() {
+  var seen = {}, last = "", lastAt = -1e9, pend = null;
+  function norm(x) { return String(x || "").toLowerCase().replace(/[^a-z0-9']+/g, " ").trim(); }
+  function altsOf(res) { var a = [], k; for (k = 0; k < res.length; k++) if (res[k] && res[k].transcript != null) a.push(res[k].transcript); return a; }
+  return {
+    feed: function (e, now) {
+      now = now == null ? Date.now() : now;
+      var out = [], rs = e.results || [], from = typeof e.resultIndex === "number" ? e.resultIndex : 0, i, j;
+      pend = null;
+      for (i = from; i < rs.length; i++) {
+        var res = rs[i], a = altsOf(res), t = norm(a[0]);
+        if (!t) continue;
+        if (!res.isFinal) { pend = a; continue; }
+        if (seen[i] === t && now - lastAt < 400) continue;        // el mismo resultado enviado dos veces
+        seen[i] = t;
+        if (last && t.indexOf(last + " ") === 0) {                   // repite lo anterior y agrega
+          var b = [];
+          for (j = 0; j < a.length; j++) { var n = norm(a[j]); if (n.indexOf(last + " ") === 0) b.push(n.slice(last.length + 1)); }
+          a = b.length ? b : [t.slice(last.length + 1)];
+        }
+        last = t; lastAt = now; out.push(a);
+      }
+      return out;
+    },
+    flush: function () { var a = pend; pend = null; if (a && norm(a[0])) { last = norm(a[0]); return [a]; } return []; },
+    pending: function () { return pend ? pend[0] : ""; }
+  };
+}
+
+if (typeof module !== "undefined") module.exports = { parseLetters: parseLetters, parseDetailed: parseDetailed, parseBest: parseBest, alignSeq: alignSeq, alignScore: alignScore, diagnose: diagnose, adviceBlind: adviceBlind, LETTERS: LETTERS, CONF: CONF, makeSpeaker: makeSpeaker, makeResultReader: makeResultReader };
 
 /* =====================================================================
    3. Interfaz
@@ -286,7 +324,7 @@ if (typeof document !== "undefined") (function initApp() {
     if (speakingBtn) speakingBtn.classList.remove("speaking");
     speakingBtn = b || null; if (speakingBtn) speakingBtn.classList.add("speaking");
   }
-  function stopSpeech() { markBtn(null); if (voz) voz.stop(); }
+  function stopSpeech(hard) { markBtn(null); if (voz) voz.stop(hard); }
   /* items: [{t, rate, pause}] */
   function say(items, onFail, btn) {
     if (!voz) return;
@@ -335,16 +373,18 @@ if (typeof document !== "undefined") (function initApp() {
   function launch() {
     var sess = S, r = new SR();
     r.lang = "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
-    sess.rec = r; sess.processed = 0;
+    var rd = makeResultReader();
+    sess.rec = r; sess.reader = rd;
     r.onresult = function (e) {
-      if (S !== sess || sess.rec !== r || !sess.active) return;
-      bump();
-      for (var i = sess.processed; i < e.results.length; i++) {
-        var res = e.results[i];
-        if (!res.isFinal) { sess.cfg.onMsg("Heard · Escuché: “" + res[0].transcript.trim() + "”"); break; }
-        sess.processed = i + 1; handleFinal(res);
-        if (S !== sess || !sess.active) return;
+      // también después de Stop/Done: en celular lo dicho suele confirmarse recién al detener
+      if (S !== sess || sess.rec !== r || sess.finished) return;
+      if (sess.active) bump();
+      var finals = rd.feed(e), k;
+      for (k = 0; k < finals.length; k++) {
+        handleFinal(finals[k]);
+        if (S !== sess || sess.finished) return;
       }
+      var p = rd.pending(); if (p) sess.cfg.onMsg("Heard · Escuché: “" + p.trim() + "”");
     };
     r.onerror = function (e) {
       if (S !== sess) return;
@@ -355,14 +395,20 @@ if (typeof document !== "undefined") (function initApp() {
     };
     r.onend = function () {
       if (S !== sess || sess.rec !== r) return;
+      flushPending(sess);   // lo escuchado que el navegador no alcanzó a confirmar
+      if (S !== sess || sess.finished) return;
       if (sess.active && sess.restarts < 40) { sess.restarts++; setTimeout(function () { if (S === sess && sess.active) { try { launch(); } catch (e) { finalize(); } } }, 120); }
       else finalize();
     };
     try { r.start(); } catch (e) { sess.err = "Hubo un problema con el micrófono. Intenta otra vez."; sess.active = false; finalize(); }
   }
-  function handleFinal(res) {
-    var alts = [], k, c, i;
-    for (k = 0; k < res.length; k++) alts.push(res[k].transcript);
+  function flushPending(sess) {
+    if (!sess || !sess.reader || sess.finished) return;
+    var f = sess.reader.flush(), k;
+    for (k = 0; k < f.length && S === sess && !sess.finished; k++) handleFinal(f[k]);
+  }
+  function handleFinal(alts) {   // alts: [transcripción, alternativas…]
+    var c, i;
     var det = parseBest(alts[0], alts.slice(1), S.expected.slice(S.pos), S.target), done = false;
     if (S.dynamic) {
       var wa = det.wordAts, lw = wa.length ? wa[wa.length - 1] : -1;
@@ -381,7 +427,7 @@ if (typeof document !== "undefined") (function initApp() {
   function sessionStop() {   // el alumno pulsó Stop/Done o pasó el silencio: se esperan los últimos resultados
     if (!S) return; var sess = S; sess.active = false; clearTimeout(sess.idle);
     try { sess.rec.stop(); } catch (e) { }
-    setTimeout(function () { if (S === sess) finalize(); }, 1300);
+    setTimeout(function () { if (S === sess) { flushPending(sess); if (S === sess) finalize(); } }, 1300);
   }
   function finalize() {
     if (!S || S.finished) return; var sess = S; sess.finished = true; clearTimeout(sess.idle); S = null;
@@ -589,7 +635,7 @@ if (typeof document !== "undefined") (function initApp() {
     if (!SR) return;
     if (S) { sessionStop(); return; }
     if (st.view === "done") return;
-    stopSpeech(); setStatus("");
+    stopSpeech(true); setStatus("");   // con el micrófono abierto no debe quedar voz sonando
     var alpha = st.mode === "alphabet", blind = st.blind;
     sessionStart({
       expected: alpha ? [st.letter] : st.cur.w.split(""), target: alpha ? null : st.cur.w, dynamic: blind, btn: $("rec"),
@@ -615,7 +661,7 @@ if (typeof document !== "undefined") (function initApp() {
   }
   function drillRec() {
     if (!SR) return; if (S) { sessionStop(); return; }
-    var l = st.drillLetter; stopSpeech(); $("dr-msg").textContent = "";
+    var l = st.drillLetter; stopSpeech(true); $("dr-msg").textContent = "";
     sessionStart({
       expected: [l], target: null, btn: $("dr-rec"), liveLabel: "■ Stop · Detener", idleLabel: "● Say the letter · Di la letra",
       onUpdate: function () { if ($("dr-tiles")) drillPaint(S ? S.cells : [{ exp: l, got: null, raw: "", ok: false }], true); },
