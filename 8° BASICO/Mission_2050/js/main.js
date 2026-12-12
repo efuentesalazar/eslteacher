@@ -144,7 +144,7 @@ net.on('roster', () => {
 net.on('join', p => { if (mode === 'play') { feed('📡', `${p.name || 'An agent'} joined the team!`); sfx('beep', 0.3); } });
 net.on('leave', p => { if (mode === 'play') feed('📡', `${p.name || 'An agent'} left the team.`); removeMate(p.id); });
 net.on('go', () => { if (mode === 'lobby') enterPlay(); });
-net.on('pos', m => { const mt = mates.get(m.id); if (!mt) return; mt.tgt.set(m.x, m.y, m.z); mt.ry = m.ry; mt.anim = m.a; mt.seen = performance.now(); });
+net.on('pos', m => { const mt = mates.get(m.id); if (!mt) return; mt.tgt.set(m.x, m.y, m.z); mt.vx = +m.vx || 0; mt.vz = +m.vz || 0; mt.ry = m.ry; mt.anim = m.a; mt.seen = performance.now(); });
 net.on('say', m => { const mt = mates.get(m.id); feed(m.n || nameOf(m.id), m.t, colOf(m.id)); if (mt && mt.c) bubble(mt.c.root, m.t); sfx('click', 0.35); });
 net.on('emo', m => { const mt = mates.get(m.id); if (mt && mt.c) mt.c.play(m.a, 0.15, true), mt.emoUntil = performance.now() + 1500; });
 net.on('cell', m => collectCell(m.n, false, m.n2 || nameOf(m.id)));
@@ -620,12 +620,19 @@ function updateCamera(dt) {
 }
 
 // ---------------- compañeros, autos, almohadillas, cohete ----------------
-let sendT = 0, padT = 0, lastSent = '';
+let sendT = 0, padT = 0, lastSent = '', idleT = 0, lastP = null;
+const tmpGoal = new THREE.Vector3();
+// Supabase cobra cada mensaje enviado y cada uno recibido: 2 envíos por segundo al moverse
+// y uno cada 5 s quieto (antes eran 10 por segundo, y ~1 por segundo quieto).
+const SEND_EVERY = 0.5, IDLE_EVERY = 5;
 function updateMates(dt) {
   for (const mt of mates.values()) {
     if (!mt.c) continue;
     const r = mt.c.root; const before = r.position.clone();
-    r.position.lerp(mt.tgt, 1 - Math.exp(-dt * 10));
+    // llegan ~2 posiciones por segundo: se adelanta con la velocidad (máx. 0,6 s) para que se vea fluido
+    const ahead = Math.min(0.6, (performance.now() - (mt.seen || 0)) / 1000);
+    const goal = tmpGoal.set(mt.tgt.x + (mt.vx || 0) * ahead, mt.tgt.y, mt.tgt.z + (mt.vz || 0) * ahead);
+    r.position.lerp(goal, 1 - Math.exp(-dt * 8));
     r.rotation.y = lerpAng(r.rotation.y, mt.ry || 0, 1 - Math.exp(-dt * 10));
     if (!(mt.emoUntil > performance.now())) mt.c.play(mt.anim || 'idle');
     mt.c.mixer.update(dt);
@@ -633,11 +640,15 @@ function updateMates(dt) {
 }
 function sendPos(dt) {
   if (!team) return;
-  sendT -= dt; if (sendT > 0) return; sendT = 0.1;
+  sendT -= dt; idleT -= dt; if (sendT > 0) return; sendT = SEND_EVERY;
   const p = player.pos, a = player.c ? player.c.curName : 'idle';
   const s = `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)},${player.ry.toFixed(2)},${a}`;
-  if (s === lastSent && Math.random() > 0.1) return; lastSent = s;
-  net.send('pos', { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), ry: +player.ry.toFixed(3), a });
+  if (s === lastSent && idleT > 0) return;
+  const still = s === lastSent;
+  const now = performance.now(), span = lastP ? Math.max(SEND_EVERY, (now - lastP.t) / 1000) : 1;
+  const vx = !still && lastP ? (p.x - lastP.x) / span : 0, vz = !still && lastP ? (p.z - lastP.z) / span : 0;
+  lastSent = s; lastP = { x: p.x, z: p.z, t: now }; idleT = IDLE_EVERY;
+  net.send('pos', { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), ry: +player.ry.toFixed(3), a, vx: +vx.toFixed(2), vz: +vz.toFixed(2) });
 }
 function checkPads(dt) {
   padT -= dt; if (padT > 0) return; padT = 0.2;

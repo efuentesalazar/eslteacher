@@ -526,7 +526,7 @@ function updatePeers(dt) {
 net.on('status', s => {
   ON.status = s;
   if (s === 'online') toast(`🌐 Online · ${net.NET.peers.size + 1} player${net.NET.peers.size ? 's' : ''}`);
-  else if (s === 'full') { toast('The festival is full (20 players).<br><span style="font-size:.6em">Playing alone for now. Try again later!</span>', 3500); $('objD').innerHTML = 'The online festival is full (20 players). You can still play alone.'; }
+  else if (s === 'full') { toast('The festival is full.<br><span style="font-size:.6em">Playing alone for now. Try again later!</span>', 3500); $('objD').innerHTML = 'The online festival is full (20 players). You can still play alone.'; }
   else if (s === 'offline') $('objD').innerHTML = 'Could not connect. You can still play alone — check the internet connection.';
   renderBoard(); onlineButtons();
 });

@@ -252,7 +252,7 @@ function remoteMove(d) {
     r = { char, label, x: d.x, z: d.z, ry: d.r, a: 'i' };
     S.remote.set(d.id, r);
   }
-  r.x = d.x; r.z = d.z; r.ry = d.r; r.y = d.y || 0;
+  r.x = d.x; r.z = d.z; r.ry = d.r; r.y = d.y || 0; r.vx = +d.vx || 0; r.vz = +d.vz || 0;
   if (d.a !== r.a) { r.a = d.a; r.char.play({ i: 'Idle_Loop', w: 'Walk_Loop', j: 'Jog_Fwd_Loop', s: 'Sprint_Loop', u: 'Jump_Loop', d: 'Dance_Loop', q: 'Interact' }[d.a] || 'Idle_Loop'); }
   r.seen = performance.now();
 }
@@ -285,15 +285,19 @@ export const Online = {
       const nm = C.player.currentName || '';
       const a = !C.P.ground ? 'u' : nm.startsWith('Sprint') ? 's' : nm.startsWith('Jog') ? 'j' : nm.startsWith('Walk') ? 'w' : nm.startsWith('Dance') ? 'd' : nm === 'Interact' ? 'q' : 'i';
       const key = `${C.P.pos.x.toFixed(1)},${C.P.pos.z.toFixed(1)},${a}`;
-      if ((S.sendT > 0.2 && key !== S.last) || S.hbT > 2) {
-        S.sendT = 0; S.hbT = 0; S.last = key;
-        ch.send({ type: 'broadcast', event: 'p', payload: { id: S.me, x: +C.P.pos.x.toFixed(2), z: +C.P.pos.z.toFixed(2), y: +C.P.pos.y.toFixed(2), r: +(C.P.face.toFixed(2)), a } }).catch(() => {});
+      // Supabase cobra cada mensaje enviado y cada uno recibido: 2 por segundo al moverse y
+      // uno cada 5 s quieto (antes 5 por segundo y uno cada 2 s).
+      if ((S.sendT > 0.5 && key !== S.last) || S.hbT > 5) {
+        const span = Math.max(0.5, S.sendT), lp = S.lastP, still = key === S.last;
+        const vx = !still && lp ? (C.P.pos.x - lp.x) / span : 0, vz = !still && lp ? (C.P.pos.z - lp.z) / span : 0;
+        S.sendT = 0; S.hbT = 0; S.last = key; S.lastP = { x: C.P.pos.x, z: C.P.pos.z };
+        ch.send({ type: 'broadcast', event: 'p', payload: { id: S.me, x: +C.P.pos.x.toFixed(2), z: +C.P.pos.z.toFixed(2), y: +C.P.pos.y.toFixed(2), r: +(C.P.face.toFixed(2)), a, vx: +vx.toFixed(2), vz: +vz.toFixed(2) } }).catch(() => {});
       }
     }
     // remote avatars
     for (const r of S.remote.values()) {
-      const p = r.char.root.position, k = 1 - Math.exp(-dt * 10);
-      p.x += (r.x - p.x) * k; p.z += (r.z - p.z) * k; p.y += ((r.y || 0) - p.y) * k;
+      const p = r.char.root.position, k = 1 - Math.exp(-dt * 8), ahead = Math.min(0.6, (performance.now() - (r.seen || 0)) / 1000);
+      p.x += (r.x + (r.vx || 0) * ahead - p.x) * k; p.z += (r.z + (r.vz || 0) * ahead - p.z) * k; p.y += ((r.y || 0) - p.y) * k;
       let d = r.ry - r.char.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.char.root.rotation.y += d * k;
       r.char.update(dt);
       const s = C.project(p, 2.2);

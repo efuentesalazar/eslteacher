@@ -1348,7 +1348,7 @@ net.on('boss', m => {
 });
 net.on('status', s => {
   ONL.status = s;
-  if (s === 'full') toast('The online world is full (20 players).<br><span style="font-size:.6em">You are playing alone for now. Try again later!</span>', 3500);
+  if (s === 'full') toast('The online world is full.<br><span style="font-size:.6em">You are playing alone for now. Try again later!</span>', 3500);
   if (s === 'online') { logLine(`🌐 You are online with ${NET_count()} other player(s)`); }
   onlineHUD();
 });

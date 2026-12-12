@@ -1216,8 +1216,13 @@ function netState(force = false) {
   const p = player.pos, st = { id: NET.id, n: P.name, k: P.skin, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), r: +player.yaw.toFixed(2), m: player.moving ? 1 : 0, o: P.outfit, s: NET.score };
   const key = JSON.stringify([st.x, st.z, st.r, st.m, st.s, st.o]);
   const now = performance.now();
-  if (!force && key === NET.last && now - NET.sendT < 1500) return;
-  if (!force && now - NET.sendT < 110) return;
+  // Supabase cobra cada mensaje enviado y cada uno recibido: 2 por segundo al moverse y
+  // uno cada 5 s quieto (antes ~9 por segundo y uno cada 1,5 s).
+  if (!force && key === NET.last && now - NET.sendT < 5000) return;
+  if (!force && now - NET.sendT < 500) return;
+  const span = Math.max(0.5, (now - NET.sendT) / 1000), lp = NET.lastPos;
+  st.vx = st.m && lp ? +((st.x - lp.x) / span).toFixed(2) : 0; st.vz = st.m && lp ? +((st.z - lp.z) / span).toFixed(2) : 0;
+  NET.lastPos = { x: st.x, z: st.z };
   NET.last = key; NET.sendT = now; NET.ch.send({ type: 'broadcast', event: 'st', payload: st });
 }
 function netPeer(s) {
@@ -1231,7 +1236,7 @@ function netPeer(s) {
     p = { ch, skin, x: s.x, y: s.y, z: s.z, r: s.r, name: String(s.n || '?').slice(0, 14), outfitKey: '' };
     ch.root.position.set(s.x, s.y, s.z); NET.peers.set(s.id, p);
   }
-  Object.assign(p, { tx: s.x, ty: s.y, tz: s.z, tr: s.r, m: s.m, score: +s.s || 0, seen: performance.now() });
+  Object.assign(p, { tx: s.x, ty: s.y, tz: s.z, tr: s.r, m: s.m, vx: +s.vx || 0, vz: +s.vz || 0, score: +s.s || 0, seen: performance.now() });
   const ok = JSON.stringify(s.o || {}); if (ok !== p.outfitKey) { p.outfitKey = ok; const o = {}; for (const sl of SLOTS) if (s.o && CLOTHES[s.o[sl]]) o[sl] = s.o[sl]; dressChar(p.ch, o); }
 }
 function netRemove(id) { const p = NET.peers.get(id); if (!p) return; scene.remove(p.ch.root); NET.peers.delete(id); }
@@ -1239,8 +1244,8 @@ function updatePeers(dt) {
   const now = performance.now();
   for (const [id, p] of NET.peers) {
     if (now - p.seen > 20000) { netRemove(id); continue; }
-    const k = 1 - Math.exp(-dt * 10);
-    p.x = lerp(p.x, p.tx, k); p.y = lerp(p.y, p.ty, k); p.z = lerp(p.z, p.tz, k);
+    const k = 1 - Math.exp(-dt * 8), ahead = Math.min(0.6, (now - p.seen) / 1000); // se adelanta con la velocidad entre mensajes
+    p.x = lerp(p.x, p.tx + (p.vx || 0) * ahead, k); p.y = lerp(p.y, p.ty, k); p.z = lerp(p.z, p.tz + (p.vz || 0) * ahead, k);
     let d = p.tr - p.r; d = Math.atan2(Math.sin(d), Math.cos(d)); p.r += d * k;
     p.ch.root.position.set(p.x, p.y, p.z); p.ch.root.rotation.y = p.r;
     playAnim(p.ch, p.m ? 'walk' : 'idle'); p.ch.mixer.update(dt);
@@ -1388,6 +1393,19 @@ $('bMenu').onclick = () => { if (!UI.busy()) openMenu(); };
 $('bChat').onclick = () => { if (!UI.busy()) openPhrases(); };
 $('bListen').onclick = () => { const Z = ZONES[player.zone]; speak(`${Z.name}. What's the weather like? ${Z.weather} It's ${Z.temp < 0 ? 'minus ' + (-Z.temp) : Z.temp} degrees.`, true); };
 addEventListener('beforeunload', () => { saveGame(); if (MODE === 'online') netStop(); });
+// Pestaña escondida más de 60 s: se sale de la sala (Supabase cuenta cada mensaje recibido)
+// y vuelve a entrar sola al regresar.
+let awayT = 0, awayRoom = '';
+document.addEventListener('visibilitychange', () => {
+  if (MODE !== 'online') return;
+  if (document.hidden) {
+    clearTimeout(awayT);
+    awayT = setTimeout(() => { if (MODE === 'online' && NET.ch) { awayRoom = NET.room; netStop(); } }, 60000);
+  } else {
+    clearTimeout(awayT);
+    if (awayRoom) { const r = awayRoom; awayRoom = ''; netStart(r); }
+  }
+});
 
 /* ================= main loop ================= */
 const clock = new THREE.Clock();

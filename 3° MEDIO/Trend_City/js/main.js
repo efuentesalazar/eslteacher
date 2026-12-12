@@ -768,6 +768,20 @@ async function start(m) {
   }
 }
 
+// Pestaña escondida más de 60 s: se sale de la sala (Supabase cuenta cada mensaje recibido)
+// y vuelve a entrar sola al regresar.
+let awayT = 0, away = false;
+document.addEventListener('visibilitychange', () => {
+  if (mode !== 'online') return;
+  if (document.hidden) {
+    clearTimeout(awayT);
+    awayT = setTimeout(() => { if (mode === 'online' && net.NET.ch) { away = true; net.disconnect(); for (const e of ON.peers.values()) if (e.c) scene.remove(e.c.root); ON.peers.clear(); } }, 60000);
+  } else {
+    clearTimeout(awayT);
+    if (away) { away = false; net.connect(($('pcode').value || '').trim(), me()).then(() => renderBoard()); }
+  }
+});
+
 // ---------------- boot ----------------
 let loadPct = 0;   // el total crece mientras se descubren modelos: el porcentaje nunca retrocede
 setProgress(p => { loadPct = Math.max(loadPct, Math.round(p * 100)); $('lbar').style.width = loadPct + '%'; const t = $('lpct'); if (t) t.textContent = loadPct + '%'; });
