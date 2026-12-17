@@ -109,6 +109,7 @@
     "festival-worlds-1m": WORLDS, "festival-worlds2-1m": WORLDS, "traditions-1m": WORLDS, "tiktok-vine-3m": WORLDS,
     "trend-city-3m": { E: "READ_EXP", I: "READ_INF", V: "VOCAB", L: "GRAM", W: "GRAM" },
     "chest-quest-ew": { V: "VOCAB", G: "GRAM", R: "READ_EXP" },
+    "arena-overdrive": { VOC:"VOCAB", GRAM:"GRAM" },
     "runeward": { VOC: "VOCAB", GRAM: "GRAM", READ: "READ_EXP", INF: "READ_INF", LIST: "LISTEN", ORD: "WRITE" },
     "talk-buddy": { TXT: "CONV", SPK: "CONV" },
     "spelling-bee": { EASY: "PRON", MED: "PRON", HARD: "PRON", EXP: "PRON", ABC: "PRON" },

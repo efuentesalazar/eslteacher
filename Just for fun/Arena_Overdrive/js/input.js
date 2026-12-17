@@ -16,6 +16,7 @@ export const input = {
     this.canvas = canvas;
     const GAME_KEYS = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
     window.addEventListener('keydown', (e) => {
+      if (e.target?.closest?.('#en-bank')) return;
       if (GAME_KEYS.has(e.code) && (this.locked || e.code === 'Tab')) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code); this.pressed.add(e.code);

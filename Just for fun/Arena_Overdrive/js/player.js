@@ -32,6 +32,7 @@ export function updatePlayer(g, a, dt) {
   }
   if (!a.alive) { stepActor(a, dt, 0, 0, 0); return; }
   const locked = input.locked && !a.frozen;
+  let jumped = false;
   const sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
   const fwX = -sy, fwZ = -cy, rtX = cy, rtZ = -sy;
   let fw = 0, st = 0;
@@ -53,7 +54,7 @@ export function updatePlayer(g, a, dt) {
 
   if (locked) {
     setCrouch(a, input.key('KeyC') || input.key('ControlLeft'));
-    if (input.key('Space') && a.onGround && !a.crouch) { a.vel.y = 9; a.onGround = false; audio.play('e_jump', { vol: 0.5 }); }
+    if (input.key('Space') && a.onGround && !a.crouch) { jumped = true; a.vel.y = 9; a.onGround = false; audio.play('e_jump', { vol: 0.5 }); }
     // esquive (doble toque) y esquive de pared
     for (const code of input.dodgeTap) {
       const [f, r] = DODGE_DIR[code];
@@ -92,6 +93,7 @@ export function updatePlayer(g, a, dt) {
   if (g.autoSwitch) { selectWeapon(a, g.autoSwitch); g.autoSwitch = 0; }
   const vyBefore = a.vel.y, wasGround = a.onGround;
   stepActor(a, dt, locked ? wx : 0, locked ? wz : 0, 9.5 * RUN * (g.map?.def.speed || 1));
+  if (locked) g.english?.move(dt,fw,st,jumped);
   // pasos y aterrizaje (sonidos de earshot)
   if (a.onGround && !wasGround && vyBefore < -6) audio.play('e_land', { vol: Math.min(0.9, -vyBefore / 20), pitch: 1.1 });
   const sp = Math.hypot(a.vel.x, a.vel.z);

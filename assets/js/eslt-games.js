@@ -45,6 +45,9 @@
       skills: { TXT: "Conversación escrita (responde en inglés, 3+ palabras)", SPK: "Conversación hablada (responde en inglés, 3+ palabras)" } },
     "spelling-bee": { name: "Spelling Bee · deletreo oral (todos los cursos)", sections: SECTIONS,
       skills: { EASY: "Deletreo oral: nivel easy", MED: "Deletreo oral: nivel medium", HARD: "Deletreo oral: nivel hard", EXP: "Deletreo oral: nivel expert", ABC: "Nombres de las letras (alfabeto)" } },
+
+    "arena-overdrive": { name:"Arena Overdrive · English Mode", sections:SECTIONS,
+      skills:{ GRAM:"Gramática", VOC:"Vocabulario", READ:"Comprensión lectora", GEN:"Otros contenidos" } },
     "chest-quest-ew": { name: "Chest Quest · English Week (todos los cursos)", sections: SECTIONS,
       skills: { V: "Vocabulario", G: "Gramática", R: "Lectura" } }
   };

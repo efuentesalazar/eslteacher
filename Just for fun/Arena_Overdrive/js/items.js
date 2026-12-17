@@ -81,7 +81,7 @@ export function clearItems(g) {
 // ¿Este objeto existe en la partida actual? (Instagib: sin cofres ni armas; Último en pie: solo cofres, salud y escudo)
 function allowed(g, kind, wid) {
   const instagib = g.mutators && g.mutators.instagib, lms = g.mode && g.mode.id === 'lms';
-  if (kind === 'weapon') return !instagib; // los puestos de arma pasan a ser cofres
+  if (kind === 'weapon') return !instagib || !!g.cfg.english; // los puestos de arma pasan a ser cofres
   if (kind === 'ammo' && (instagib || lms)) return false;
   if (kind === 'power' && lms) return false;
   if (kind === 'ammo') {
@@ -182,6 +182,7 @@ function openChest(g, it, a) {
   chestAnim(it, 'Open', true);
   audio.play('e_chest_open', { pos: it.pos, vol: 0.9 });
   FX.flash(it.pos, CHEST_COLOR, 2.4, 0.3, 2);
+  if(g.mutators.instagib){ it.closeAt = 1; return; }
   const wid = rollLoot();
   it.loot = spawnLoose(g, wid, it.x, it.y, it.z, { chest: it, readyAt: RISE_T, life: LOOT_LIFE });
   if (wid === 10 && g.state === 'playing') {
@@ -210,6 +211,7 @@ function updateChest(g, it, dt) {
     it.ringMat.opacity = 0.6 * pulse; it.beamMat.opacity = 0.16; it.glow.material.opacity = 0.5 * pulse;
     it.timer = 0;
     if (g.state !== 'playing') return;
+    if (g.english) return g.english.guardChest(it, openChest);
     for (const a of g.actors) {
       if (!a.alive) continue;
       if (Math.abs(a.pos.y - it.y) < 1.8 && Math.hypot(a.pos.x - it.x, a.pos.z - it.z) < CHEST_R) { openChest(g, it, a); break; }

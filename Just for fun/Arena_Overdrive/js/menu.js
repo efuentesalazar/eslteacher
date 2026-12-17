@@ -78,7 +78,7 @@ export const menu = {
       o.mode = sm.value; o.map = sp.value; o.bots = +sb.value; o.diff = sd.value; o.time = +st.value;
       o.limits[o.mode] = +sl.value; o.mut = { instagib: mi.checked, lowGrav: mg.checked }; saveOpts(o);
       audio.ui('e_menu_select');
-      h.onPlay({ mode: o.mode, map: o.map, bots: o.bots, diff: o.diff, limit: o.limits[o.mode], timeLimit: o.time, mut: { ...o.mut } });
+      h.onPlay({ english: $('sel-english').value === 'english', mode: o.mode, map: o.map, bots: o.bots, diff: o.diff, limit: o.limits[o.mode], timeLimit: o.time, mut: { ...o.mut } });
     };
 
     // ---- opciones ----
@@ -107,6 +107,8 @@ export const menu = {
     const t = $('end-title');
     t.textContent = title; t.className = kind === 'tie' ? '' : kind;
     $('end-sub').textContent = sub;
+    $('en-summary').hidden = $('en-account').hidden = !g.english;
+    if (g.english) $('en-summary').textContent = g.english.summary();
     renderBoard($('end-body'), g);
     // partida en red: el anfitrión vuelve a la sala de espera; los clientes esperan al anfitrión
     const role = net.role;

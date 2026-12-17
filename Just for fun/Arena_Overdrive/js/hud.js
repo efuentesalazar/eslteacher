@@ -323,7 +323,17 @@ export const hud = {
       el.rank.classList.toggle('lead', lead);
       setText('fragsInfo', `${p.frags} / ${lim}`);
     }
-    if (m.markers && g.camera && p.alive) this.markers(m.markers(g), g.camera); else this.markers([], g.camera);
+    const markers = m.markers && g.camera && p.alive ? m.markers(g) : [];
+    if (g.english && p.alive && !g.english.quiz && g.state === 'playing') {
+      let nearest, distance = Infinity;
+      for (const it of g.fixedItems) {
+        if (it.kind !== 'chest' || !it.active || it.reserved) continue;
+        const d = it.pos.distanceToSquared(p.pos);
+        if (d < distance) { nearest = it; distance = d; }
+      }
+      if (nearest) markers.push({ x: nearest.x, y: nearest.y + 2, z: nearest.z, color: '#ffd54a', icon: '?', text: 'CHEST' });
+    }
+    this.markers(markers, g.camera);
     this.healthBars(g, g.camera, dt);
   },
 };

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Orbitron:wght@700;900&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/weapons.css">
+<link rel="stylesheet" href="css/english.css">
 <script type="importmap">
 { "imports": {
   "three": "./lib/three/three.module.js",
@@ -79,6 +80,34 @@
 </div>
 
 <!-- ============ PANTALLAS ============ -->
+<aside id="english-hud" hidden>
+  <div id="en-orders">
+    <header>ENGLISH XP <strong id="en-xp">0</strong><button id="en-repeat" title="Repeat order">R · Replay</button><button id="en-caption">H · Text</button></header>
+    <div id="en-order"></div>
+    <div id="en-progress"></div>
+    <div id="en-reward" role="status"></div>
+  </div>
+  <section id="en-quiz" hidden>
+    <header>ENGLISH CHEST</header>
+    <div id="en-question"></div>
+    <div id="en-choices"><button></button><button></button><button></button></div>
+    <div id="en-tip" role="status"></div>
+  </section>
+</aside>
+<dialog id="en-bank" class="panel" aria-labelledby="en-heading">
+  <h2 id="en-heading">QUESTION BANK</h2>
+  <p class="small">Correct answer in green, then two distractors. Last row · hint, topic (Past simple), skill (Grammar). Import replaces the draft. Cancel keeps the saved bank.</p>
+  <datalist id="en-skills"><option value="Grammar"><option value="Vocabulary"><option value="Reading"></datalist>
+  <div class="en-tools">
+    <button id="en-add">+ Add question</button>
+    <button id="en-import">Import CSV</button><input type="file" id="en-file" hidden accept=".csv,text/csv">
+    <button id="en-export">Export CSV</button>
+    <button id="en-defaults">Load examples</button>
+  </div>
+  <div id="en-list"></div>
+  <div id="en-status" role="status"></div>
+  <div class="row"><button class="btn primary" id="en-save">Save bank</button><button class="btn" id="en-close">Cancel</button></div>
+</dialog>
 <div id="screens">
   <div id="screen-loading" class="screen show">
     <h1 class="logo">ARENA <span>OVERDRIVE</span></h1>
@@ -102,6 +131,14 @@
   <div id="screen-setup" class="screen">
     <div class="panel wide">
       <h2>NEW MATCH</h2>
+      <div class="en-config">
+        <label>Play style <select id="sel-english"><option value="classic">Classic</option><option value="english">English Mode</option></select></label>
+        <div class="en-details" hidden>
+          <button class="en-edit"></button>
+          <button id="en-login">Sign in to save progress</button>
+          <span>R to replay · H for text. Answer gold chests with 1–3. Sign in before the match to send chest answers to ESL Teacher.</span>
+        </div>
+      </div>
       <label>Mode <select id="sel-mode"></select></label>
       <p id="mode-help" class="small"></p>
       <label>Map <select id="sel-map"></select></label>
@@ -209,6 +246,7 @@
     <div class="panel wide">
       <h2 id="end-title">VICTORY</h2>
       <p id="end-sub"></p>
+      <div id="en-summary" hidden></div><div id="en-account" hidden></div>
       <div id="end-body" class="endboard"></div>
       <p id="end-wait" class="small hidden">Waiting for the host to continue…</p>
       <p id="end-auto" class="small hidden" style="text-align:center;color:var(--org)"></p>

@@ -116,6 +116,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 .days .d:hover i{background:#9fe6ff}
 .days .d b{font-family:var(--mono);color:#fff;font-size:11px}
 </style>
+<link rel="stylesheet" href="assets/js/eslt-courses.css">
 </head>
 <body>
 
@@ -156,12 +157,14 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
   </div>
   <div class="tabs">
     <button class="tab on" data-v="students" type="button">Alumnos (lo más reciente)</button>
+    <button class="tab" data-v="courses" type="button">Mis cursos</button>
     <button class="tab" data-v="history" type="button">Historial de reportes</button>
     <button class="tab" data-v="analysis" type="button">📊 Análisis de juegos</button>
     <button class="tab" data-v="curr" type="button">🎯 Currículum</button>
     <button class="tab" data-v="keys" type="button">🔑 Claves y bloqueos</button>
     <a class="tab" href="1%C2%B0%20MEDIO/Terra_Lingua/panel.html" target="_blank" rel="opener" style="text-decoration:none;display:inline-flex;align-items:center">🧱 Terra Lingua (1° medio)</a>
   </div>
+  <section class="an hidden" id="school-courses"></section>
   <div class="box hidden" id="pinbox" aria-live="polite"></div>
   <div class="table"><table id="tbl"></table></div>
   <div class="an hidden" id="analysis"></div>
@@ -171,6 +174,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 <!-- Ficha de un alumno (se abre al hacer clic en su nombre) -->
 <div id="ficha" class="hidden" role="dialog" aria-modal="true" aria-label="Ficha del alumno"><div class="in" id="ficha-body"></div></div>
 
+<script src="assets/js/eslt-courses.js"></script>
 <script src="assets/js/eslt-games.js"></script>
 <script src="assets/js/eslt-curriculo.js"></script>
 <script>
@@ -201,7 +205,7 @@ $("gate-form").addEventListener("submit", async e => {
 });
 $("out").addEventListener("click", () => {
   const t = ss.get("eslt_teacher"); if (t) db("eslt_teacher_logout", { p_token: t }).catch(() => {});
-  ss.set("eslt_teacher", null); data = null; $("app").classList.add("hidden"); $("gate").classList.remove("hidden");
+  schoolCourses.reset(); ss.set("eslt_teacher", null); data = null; $("app").classList.add("hidden"); $("gate").classList.remove("hidden");
 });
 
 async function load(){
@@ -220,13 +224,16 @@ $("f-sec").innerHTML += SECTIONS.map(s => `<option>${s}</option>`).join("");
 ["f-sec","f-game","f-days"].forEach(id => $(id).addEventListener("input", () => view === "analysis" ? loadAnalysis() : view === "curr" ? loadCurr() : render()));
 document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => {
   view = b.dataset.v; sortKey = null; document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === b));
-  const isAn = view === "analysis", isCurr = view === "curr";
+  const isAn = view === "analysis", isCurr = view === "curr", isCourses = view === "courses";
+  $("school-courses").classList.toggle("hidden", !isCourses);
+  document.querySelector("#app .tools").classList.toggle("hidden", isCourses);
   $("f-game").classList.toggle("hidden", !isAn);
   ["f-days","analysis"].forEach(id => $(id).classList.toggle("hidden", !(isAn || isCurr)));
   const isKeys = view === "keys";
-  [$("tbl").parentElement, $("foot")].forEach(el => el.classList.toggle("hidden", isAn || isCurr));
-  [$("cards"), $("only-wrap")].forEach(el => el.classList.toggle("hidden", isAn || isKeys || isCurr));
-  $("export").classList.toggle("hidden", isKeys || isCurr); $("pinbox").classList.add("hidden");
+  [$("tbl").parentElement, $("foot")].forEach(el => el.classList.toggle("hidden", isAn || isCurr || isCourses));
+  [$("cards"), $("only-wrap")].forEach(el => el.classList.toggle("hidden", isAn || isKeys || isCurr || isCourses));
+  $("export").classList.toggle("hidden", isKeys || isCurr || isCourses); $("pinbox").classList.add("hidden");
+  if (isCourses) return schoolCourses.load();
   if (isKeys) return loadLocks();
   if (isCurr) return loadCurr();
   if (isAn) loadAnalysis(); else render();
@@ -371,6 +378,7 @@ function rows(){
 }
 function render(){
   if (!data) return;
+  if (view === "courses") return schoolCourses.load();
   if (view === "keys") return renderKeys();
   // Resumen
   const sec = $("f-sec").value;
@@ -432,7 +440,7 @@ $("export").addEventListener("click", () => {
    (8 fallos en 15 min bloquean 15 min; 20 en un día bloquean hasta el día siguiente)
    ===================================================================== */
 let locks = {};
-function expired(){ ss.set("eslt_teacher", null); $("gate").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate-msg").textContent = "Tu sesión expiró. Ingresa otra vez."; }
+function expired(){ schoolCourses.reset(); ss.set("eslt_teacher", null); $("gate").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate-msg").textContent = "Tu sesión expiró. Ingresa otra vez."; }
 const lockState = l => !l ? 0 : l.f24 >= 20 ? 3 : l.f15 >= 8 ? 2 : 1;
 async function loadLocks(){
   const t = ss.get("eslt_teacher"); if (!t) return;
@@ -484,12 +492,13 @@ $("tbl").addEventListener("click", async e => {
 document.addEventListener("click", e => { const a = e.target.closest("[data-stu]"); if (a){ e.preventDefault(); openFicha(a.dataset.stu); } });
 addEventListener("keydown", e => { if (e.key === "Escape") closeFicha(); });
 function closeFicha(){ $("ficha").classList.add("hidden"); document.body.classList.remove("ficha-on"); }
-async function openFicha(id){
+async function openFicha(id, schoolYear){
   const t = ss.get("eslt_teacher"); if (!t) return;
   $("ficha").classList.remove("hidden"); document.body.classList.add("ficha-on"); $("ficha").scrollTop = 0;
   $("ficha-body").innerHTML = `<div class="box empty">Cargando ficha…</div>`;
   try {
-    const per = view === "analysis" ? period() : { days: 120, year: null }, days = per.days;
+    const per = schoolYear ? { days:400, year:schoolYear === (data.year || new Date().getFullYear()) ? null : schoolYear } :
+      view === "analysis" ? period() : { days: 120, year: null }, days = per.days;
     const r = await db("eslt_teacher_student", { p_token: t, p_student: id, p_days: per.days, p_year: per.year });
     if (!r.ok){ closeFicha(); if (r.error === "session") expired(); return; }
     renderFicha(r, days);
@@ -645,6 +654,11 @@ function renderCurr(){
     <div class="box"><p class="sub" style="margin:0">Esto es la evidencia que entregan los juegos y la portada: cubren solo una parte de cada objetivo y casi nada de expresión oral y escrita, que se evalúan en clases. La relación entre cada juego y los objetivos es una propuesta que puedes ajustar (archivo <code>assets/js/eslt-curriculo.js</code>).</p></div>`;
 }
 
+const schoolCourses = initSchoolCourses({
+  root: $("school-courses"), games: GAMES, students: () => data?.students || [],
+  year: () => Number(data?.year || new Date().getFullYear()), expire: expired, ficha: openFicha,
+  request: (fn, args) => db(fn, {...args, p_token: ss.get("eslt_teacher")})
+});
 if (ss.get("eslt_teacher")) load();
 </script>
 </body>

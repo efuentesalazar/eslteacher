@@ -28,6 +28,7 @@ import { touch, TOUCH } from './touch.js';
 import { updateMotionFx } from './motionfx.js';
 import { updateTrajectory } from './trajectory.js';
 
+import { initEnglish, EnglishMatch } from './english.js';
 const g = {
   opts: loadOpts(), actors: [], projectiles: [], items: [], player: null, time: 0, state: 'loading', paused: false,
   cfg: { bots: 5, diff: 'normal', diffIdx: 1, limit: 15, timeLimit: 8, mode: 'tct', map: 'nucleo' }, diff: DIFF.normal,
@@ -71,6 +72,7 @@ async function boot() {
   vm.resize(camera.aspect);
   hud.init();
   input.init(canvas);
+  initEnglish(g);
   input.onLockChange = onLockChange;
   canvas.addEventListener('click', () => { if (!input.locked && !g.paused && (g.state === 'playing' || g.state === 'countdown')) input.lock(); });
   menu.init(g, { onPlay: startMatch, onResume, onQuit: quitToMenu, onAgain: () => (net.role === 'host' ? net.hostBackToLobby() : startMatch(g.cfg)), onQuality: applyQuality });
@@ -125,6 +127,7 @@ function loadMap(id) {
 
 // ---------------- Partida ----------------
 function clearMatch() {
+  g.english?.finish(); g.english = null;
   for (const a of g.actors) if (a.mesh) removeBotVisual(g, a);
   g.actors = []; g.player = null;
   clearProjectiles(g); FX.clearEffects(); clearModeObjs(g);
@@ -187,6 +190,7 @@ function startMatch(cfg) {
   g.actors.forEach((b, i) => { if (!b.isPlayer) createBotVisual(g, b, i - 1); });
   g.mode.setup(g);
   for (const a of g.actors) { spawnActor(g, a); a.frozen = true; a.protUntil = 0; }
+  if (cfg.english && !humans) g.english = new EnglishMatch(g);
   g.state = 'countdown'; g.countdownT = 4.6; g.cdShown = 5; g.cdHideAt = 0; g.paused = false; g.specTarget = null;
   hud.show(true); menu.show(null);
   hud.banner(g.mode.name.toUpperCase(), def.name + (g.mutators.instagib ? ' · INSTAGIB' : '') + (g.mutators.lowGrav ? ' · LOW GRAVITY' : ''), '#28e8ff');
@@ -535,12 +539,12 @@ try {
 // Simulación + interfaz de un cuadro (sin dibujar). En un cliente en red la simulación la hace net.clientTick.
 function tick(dt) {
   const inMatch = g.state === 'countdown' || g.state === 'playing' || g.state === 'ended';
-  const running = inMatch && !g.paused;
+  const running = inMatch && !g.paused && !(g.english?.quiz && g.state === 'playing');
   if (running) {
     if (net.role === 'client') net.clientTick(g, dt);
     else {
       const n = Math.ceil(dt / (1 / 60)), h = dt / n;
-      for (let i = 0; i < n; i++) simStep(h);
+      for (let i = 0; i < n; i++) { simStep(h); if (g.english?.quiz) break; }
     }
     for (const a of g.actors) if (a.mesh) updateBotVisual(g, a, dt);
     if (net.role && g.state === 'playing') for (const a of g.actors) if (!a.isPlayer) updateMotionFx(g, a, dt); // pasos, saltos y aterrizajes de los demás
@@ -553,6 +557,7 @@ function tick(dt) {
   updateTrajectory(g);
   if (inMatch && g.player) {
     vm.update(g, dt);
+    g.english?.tick(dt);
     hud.update(g, dt);
     hud.lockHint(!input.locked && !g.paused && g.state !== 'ended' && menu.current !== 'pause');
     const p = g.player;

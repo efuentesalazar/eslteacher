@@ -1,0 +1,24 @@
+#school-courses { margin-top:16px; display:block; }
+#school-courses #sc-info:empty { display:none; }
+#school-courses .sc-line { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:12px 0 18px; }
+#school-courses .sc-line>div, #sc-select, #sc-search, #sc-title { flex:1 1 230px; }
+#school-courses h2, #school-courses h3 { font-family:var(--display); margin:0; }
+#school-courses .sub { margin:6px 0 12px; line-height:1.6; color:var(--mut); }
+#school-courses select, #school-courses input, #school-courses label { min-width:0; max-width:100%; }
+#school-courses #sc-game { max-width:min(100%,480px); }
+#school-courses [disabled] { opacity:.5; cursor:default; }
+#school-courses[aria-busy] { pointer-events:none; opacity:.7; }
+#school-courses #sc-info { color:var(--yellow); font-size:14px; }
+#sc-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr)); gap:6px; max-height:280px; overflow:auto; }
+#sc-options label { display:flex; gap:10px; align-items:center; font-size:14px; cursor:pointer; padding:6px 12px; border-radius:10px; background:var(--line); }
+#sc-options label:has(input:checked) { background:#005774; }
+#sc-options input { accent-color:var(--accent); width:18px; min-height:26px; }
+#school-courses progress { display:block; height:9px; width:96px; margin-top:4px; accent-color:var(--accent); }
+#school-courses .sc-link { color:var(--accent); border:0; background:none; text-align:left; font-weight:600; cursor:pointer; }
+#school-courses .sc-link:hover { text-decoration:underline; }
+#school-courses td:last-child .sc-link { color:var(--mut); font-size:13px; }
+#school-courses .box { background:var(--card); padding:18px; border-radius:16px; border:1px solid var(--line); }
+#sc-form label { display:grid; gap:6px; font-size:13px; }
+#sc-form { align-items:end!important; }
+#sc-skills .card { flex:1 1 175px; padding:10px 14px; }
+#sc-skills progress { width:100%; }
