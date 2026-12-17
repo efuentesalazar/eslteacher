@@ -117,6 +117,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 .days .d b{font-family:var(--mono);color:#fff;font-size:11px}
 </style>
 <link rel="stylesheet" href="assets/js/eslt-courses.css">
+<link rel="stylesheet" href="assets/js/eslt-progress.css">
 </head>
 <body>
 
@@ -152,7 +153,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
     <label id="only-wrap"><input type="checkbox" id="f-only"> Solo con reportes</label>
     <select id="f-game" class="hidden" aria-label="Juego"></select>
     <select id="f-days" class="hidden" aria-label="Período">
-      <option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="120" selected>Últimos 4 meses</option><option value="400">Todo este año</option>
+      <option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="120">Últimos 4 meses</option><option value="400" selected>Todo este año</option>
     </select>
   </div>
   <div class="tabs">
@@ -174,7 +175,8 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 <!-- Ficha de un alumno (se abre al hacer clic en su nombre) -->
 <div id="ficha" class="hidden" role="dialog" aria-modal="true" aria-label="Ficha del alumno"><div class="in" id="ficha-body"></div></div>
 
-<script src="assets/js/eslt-courses.js"></script>
+<script src="assets/js/eslt-progress.js"></script>
+<script src="assets/js/eslt-courses.js?v=2"></script>
 <script src="assets/js/eslt-games.js"></script>
 <script src="assets/js/eslt-curriculo.js"></script>
 <script>
@@ -205,7 +207,7 @@ $("gate-form").addEventListener("submit", async e => {
 });
 $("out").addEventListener("click", () => {
   const t = ss.get("eslt_teacher"); if (t) db("eslt_teacher_logout", { p_token: t }).catch(() => {});
-  schoolCourses.reset(); ss.set("eslt_teacher", null); data = null; $("app").classList.add("hidden"); $("gate").classList.remove("hidden");
+  schoolCourses.reset(); clearProgress(); ss.set("eslt_teacher", null); data = null; $("app").classList.add("hidden"); $("gate").classList.remove("hidden");
 });
 
 async function load(){
@@ -253,23 +255,29 @@ function addYears(cy){ for (let y = cy - 1; y >= 2026; y--) if (!$("f-days").que
 // El mapa de calor se mide al primer intento de cada pregunta (lo que el alumno sabía); se puede cambiar a todos los intentos
 let heatFirst = true;
 const SK = s => (heatFirst ? s.skills_first : s.skills) || {};
-const TOT = s => Object.values(SK(s)).reduce((a, v) => [a[0] + v[0], a[1] + v[1]], [0, 0]);
+const TOT = s => heatFirst ? Progress.first([s]) : Object.values(SK(s)).reduce((a, v) => [a[0] + v[0], a[1] + v[1]], [0, 0]);
 const stuLink = s => `<a class="stu" href="#" data-stu="${esc(s.id)}" title="Ver la ficha de ${esc(s.name)}">${esc(s.name)}</a>`;
-const pct = (ok, t) => t ? Math.round(ok / t * 100) : null;
+const pct = Progress.pct;
+const progressRequest = (fn, args) => db(fn, {...args,p_token:ss.get("eslt_teacher")});
+function clearProgress(){
+  an=null; loadAnalysis.n=(loadAnalysis.n||0)+1;
+  $("analysis").replaceChildren(); closeFicha();
+}
 const lv = p => p == null ? "lvn" : p < 50 ? "lv0" : p < 75 ? "lv1" : "lv2";
 const LV_TXT = ["Necesita apoyo", "En proceso", "Logrado"];
 const secs = s => Math.round((s || 0) / 1000);
 
 async function loadAnalysis(){
+  an=null;
   const t = ss.get("eslt_teacher"); if (!t) return;
   $("analysis").innerHTML = `<div class="box empty">Cargando análisis…</div>`;
   const req = loadAnalysis.n = (loadAnalysis.n || 0) + 1; // si cambias el filtro rápido, solo vale la última respuesta
   try {
     const r = await db("eslt_teacher_analysis", { p_token: t, p_game: $("f-game").value, p_section: $("f-sec").value || null, p_days: period().days, p_year: period().year });
-    if (req !== loadAnalysis.n) return;
+    if (req !== loadAnalysis.n || view !== "analysis") return;
     if (!r.ok){ ss.set("eslt_teacher", null); $("gate").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate-msg").textContent = "Tu sesión expiró. Ingresa otra vez."; return; }
     an = r; renderAnalysis();
-  } catch(err){ $("analysis").innerHTML = `<div class="box empty">No se pudo cargar el análisis. Revisa tu internet y presiona ↻ Actualizar.</div>`; }
+  } catch(err){ if (req !== loadAnalysis.n || view !== "analysis") return; $("analysis").innerHTML = `<div class="box empty">No se pudo cargar el análisis. Revisa tu internet y presiona ↻ Actualizar.</div>`; }
 }
 
 function renderAnalysis(){
@@ -281,10 +289,10 @@ function renderAnalysis(){
   const st = an.students.filter(s => !q || s.name.toLowerCase().includes(q));
   const played = st.filter(s => s.total > 0), idle = st.filter(s => !s.total);
   const sum = played.reduce((a, s) => [a[0] + s.ok, a[1] + s.total], [0, 0]);
-  const firstVals = an.items.filter(i => i.pct_first != null);
-  const firstAvg = firstVals.length ? Math.round(firstVals.reduce((a, i) => a + i.pct_first, 0) / firstVals.length) : null;
+  const [initialHits,initialN] = Progress.first(played);
+  const firstAvg = pct(initialHits,initialN);
   // logro del grupo por habilidad
-  const bySkill = keys.map(k => { let ok = 0, t = 0; played.forEach(s => { const v = SK(s)[k]; if (v){ ok += v[0]; t += v[1]; } }); return { k, ok, t, p: pct(ok, t) }; });
+  const bySkill = keys.map(k => { let ok = 0, t = 0; played.forEach(s => { const v = s.skills_first?.[k]; if (v){ ok += v[0]; t += v[1]; } }); return { k, ok, t, p: pct(ok, t) }; });
 
   if (!an.students.length || !played.length && !sec){
     $("analysis").innerHTML = `<div class="box"><h2>Aún no hay respuestas de ${esc(g.name)}</h2>
@@ -296,13 +304,13 @@ function renderAnalysis(){
   const acts = [];
   const weak = bySkill.filter(s => s.t >= 10 && s.p < 75).sort((a, b) => a.p - b.p);
   weak.slice(0, 2).forEach(s => {
-    const it = an.items.filter(i => i.skill === s.k && i.pct_first != null && i.students >= 3).sort((a, b) => a.pct_first - b.pct_first)[0];
+    const it = !q && an.items.filter(i => i.skill === s.k && i.pct_first != null && i.students >= 3).sort((a, b) => a.pct_first - b.pct_first)[0];
     const w = it && it.wrong && it.wrong[0];
     acts.push(`<li>🔁 <b>Volver a enseñar: ${esc(skName(s.k))}</b> (${s.p}% de logro del grupo).
       ${it ? `<span class="why">Pregunta más difícil: “${esc(it.question)}” — solo ${it.pct_first}% acertó al primer intento.${w ? ` Error más elegido: “${esc(w.c)}” (${w.n} veces); la correcta es “${esc(it.right_answer)}”.` : ""}</span>` : ""}</li>`);
   });
   keys.forEach(k => {
-    const need = played.filter(s => { const v = SK(s)[k]; return v && v[1] >= 4 && pct(v[0], v[1]) < 50; });
+    const need = played.filter(s => { const v = s.skills_first?.[k]; return v && v[1] >= 5 && pct(v[0], v[1]) < 50; });
     if (need.length >= 2) acts.push(`<li>👥 <b>Grupo de apoyo en ${esc(skName(k))}</b> (${need.length} alumnos bajo 50%)
       <span class="why">${need.map(s => esc(s.name)).join(" · ")}</span></li>`);
   });
@@ -310,7 +318,7 @@ function renderAnalysis(){
       <span class="why">${idle.map(s => esc(s.name)).join(" · ")}</span></li>`);
   const strong = bySkill.filter(s => s.t >= 10 && s.p >= 85);
   if (strong.length) acts.push(`<li>🌟 <b>Fortaleza del grupo: ${strong.map(s => esc(skName(s.k))).join(", ")}</b><span class="why">Puedes avanzar o usar a estos alumnos como monitores.</span></li>`);
-  if (!acts.length) acts.push(`<li>Aún hay pocos datos para sugerir acciones. Con unas 10 respuestas por habilidad aparecerán sugerencias.</li>`);
+  if (!acts.length) acts.push(`<li>Revisa los contenidos y las recomendaciones del gráfico. Aquí se destacan patrones de grupo desde 10 primeros intentos por habilidad.</li>`);
 
   // ---- Mapa de calor alumno × habilidad ----
   const P = s => { const t = TOT(s); return pct(t[0], t[1]); };
@@ -330,27 +338,34 @@ function renderAnalysis(){
       <td class="num">${i.students}</td><td class="wrapcell">${w ? `“${esc(w.c)}” <span class="pill">${w.n}×</span>` : "—"}</td><td class="num">${i.avg_ms ? secs(i.avg_ms) + " s" : "—"}</td></tr>`; }).join("")}</tbody></table>`;
 
   // ---- Logro por día ----
-  const daily = an.daily.slice(-30);
+  const daily = q ? [] : an.daily.slice(-30);
   const days = daily.length ? `<div class="days" role="img" aria-label="Porcentaje de respuestas correctas por día">${daily.map(d => { const p = pct(d.ok, d.total);
       return `<div class="d" title="${new Date(d.day + "T12:00").toLocaleDateString("es-CL", { weekday: "short", day: "numeric", month: "short" })}: ${p}% correctas · ${d.total} respuestas · ${d.students} alumnos"><b>${p}%</b><i style="height:${Math.max(2, p)}%"></i><span>${d.day.slice(8, 10)}/${d.day.slice(5, 7)}</span></div>`; }).join("")}</div>` : `<div class="empty">Sin datos en este período.</div>`;
 
   $("analysis").innerHTML = `
     <div class="cards" style="margin:0">
       <div class="card"><b>${played.length}<span style="font-size:16px;color:var(--mut)">/${st.length}</span></b><span>Alumnos que han jugado${sec ? " en " + esc(sec) : ""}</span></div>
-      <div class="card"><b>${pct(sum[0], sum[1]) ?? "—"}%</b><span>Respuestas correctas (${sum[1]} en total)</span></div>
-      <div class="card"><b>${firstAvg ?? "—"}%</b><span>Acierto al primer intento (lo que sabían antes de reintentar)</span></div>
+      <div class="card"><b>${sum[1] ? pct(sum[0], sum[1])+"%" : "—"}</b><span>Todos los intentos · ${sum[0]}/${sum[1]}</span></div>
+      <div class="card"><b>${firstAvg == null ? "—" : firstAvg+"%"}</b><span>Acierto al primer intento · ${initialHits}/${initialN}</span></div>
       <div class="card"><b>${sec ? idle.length : "—"}</b><span>${sec ? "Aún no han jugado" : "Elige un curso para ver quién no ha jugado"}</span></div>
     </div>
-    <div class="box"><h2>Qué hacer esta semana</h2><p class="sub">Sugerencias calculadas con las respuestas de ${esc(g.name)}${sec ? " en " + esc(sec) : ""}.</p><ul class="actions">${acts.join("")}</ul></div>
+    <div id="analysis-progress"></div>
+    <div class="box"><h2>Qué hacer esta semana</h2><p class="sub">Sugerencias según los primeros intentos en ${esc(g.name)}${sec ? " en " + esc(sec) : ""}.</p><ul class="actions">${acts.join("")}</ul></div>
     <div class="box"><h2>Logro por alumno y habilidad</h2>
       <p class="sub">Porcentaje de respuestas correctas. Primero aparecen quienes más apoyo necesitan. Pasa el mouse por una celda para ver el detalle; las celdas atenuadas tienen menos de 5 respuestas. Haz clic en un nombre para ver la ficha del alumno.</p>
       <label class="pick">Medir con <select id="heat-mode"><option value="1">Primer intento de cada pregunta (lo que sabían)</option><option value="0">Todos los intentos (incluye reintentos)</option></select></label>
       <div class="legend"><span style="--c:#6a2130">Necesita apoyo (menos de 50%)</span><span style="--c:#5e4c10">En proceso (50–74%)</span><span style="--c:#22521c">Logrado (75% o más)</span></div>
       <div class="table">${heat}</div></div>
     <div class="box"><h2>Preguntas más difíciles</h2>
-      <p class="sub">Ordenadas por acierto al primer intento. El error más elegido muestra la <b>idea equivocada</b> que tiene el grupo: es lo que conviene aclarar en clase.</p>
+      <p class="sub">Ordenadas por acierto al primer intento. Revisa los distractores frecuentes de todos los intentos antes de decidir qué reforzar.</p>
       ${items.length ? `<div class="table">${itemTbl}</div>` : `<div class="empty">${q ? "Borra la búsqueda para ver las preguntas." : "Sin datos todavía."}</div>`}</div>
-    <div class="box"><h2>Logro por día</h2><p class="sub">Porcentaje de respuestas correctas cada día (últimos 30 días con actividad).</p>${days}</div>`;
+    <div class="box"><h2>Logro por día · todos los intentos</h2><p class="sub">Porcentaje de respuestas correctas cada día (últimos 30 días con actividad).</p>${q ? "Borra la búsqueda para ver la actividad de todo el grupo." : days}</div>`;
+  const target=$("analysis-progress"), per=period();
+  const loadTrends=()=> {
+    if(target.isConnected) Progress.mount(target,{request:progressRequest, expire:expired, students:st,
+      gid,game:g,year:an.year||per.year||data.year,days:per.days,expected:[initialHits,initialN]});
+  };
+  if(q) setTimeout(loadTrends,250); else loadTrends();
   $("heat-mode").value = heatFirst ? "1" : "0";
   $("heat-mode").addEventListener("input", e => { heatFirst = e.target.value === "1"; renderAnalysis(); });
 }
@@ -409,16 +424,16 @@ function render(){
 
 /* Descargar lo que se ve como planilla (Excel en español usa ";") */
 $("export").addEventListener("click", () => {
-  const cell = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const cell = v => { const s = String(v ?? "").replace(/^[\s]*[=+@-]/,"'$&"); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   if (view === "analysis"){
     if (!an) return;
     const g = GAMES[$("f-game").value] || { skills: {} }, keys = [...new Set([...Object.keys(g.skills), ...an.items.map(i => i.skill).filter(Boolean)])];
     const p = (v) => v && v[1] ? Math.round(v[0] / v[1] * 100) + "%" : "";
     const csv = [["Curso","N°","Alumno", heatFirst ? "Logro (primer intento)" : "Logro (todos los intentos)",...keys.map(k => g.skills[k] || k),"Respuestas","Días","Última vez"].join(";"),
-      ...an.students.map(s => [s.section, s.n, s.name, p(TOT(s)), ...keys.map(k => p(SK(s)[k])), s.total, s.days,
+      ...an.students.filter(s=>s.name.toLowerCase().includes($("f-q").value.trim().toLowerCase())).map(s => [s.section, s.n, s.name, p(TOT(s)), ...keys.map(k => p(SK(s)[k])), s.total, s.days,
         s.last ? new Date(s.last).toLocaleString("es-CL") : ""].map(cell).join(";")),
       "", ["Pregunta","Habilidad","Respuesta correcta","Acierto 1er intento","Alumnos","Error más elegido","Veces"].join(";"),
-      ...an.items.map(i => [i.question, g.skills[i.skill] || i.skill, i.right_answer, (i.pct_first ?? "") + "%", i.students,
+      ...an.items.filter(()=>!$("f-q").value.trim()).map(i => [i.question, g.skills[i.skill] || i.skill, i.right_answer, (i.pct_first ?? "") + "%", i.students,
         i.wrong && i.wrong[0] ? i.wrong[0].c : "", i.wrong && i.wrong[0] ? i.wrong[0].n : ""].map(cell).join(";"))].join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
@@ -440,7 +455,7 @@ $("export").addEventListener("click", () => {
    (8 fallos en 15 min bloquean 15 min; 20 en un día bloquean hasta el día siguiente)
    ===================================================================== */
 let locks = {};
-function expired(){ schoolCourses.reset(); ss.set("eslt_teacher", null); $("gate").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate-msg").textContent = "Tu sesión expiró. Ingresa otra vez."; }
+function expired(){ schoolCourses.reset(); clearProgress(); ss.set("eslt_teacher", null); $("gate").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate-msg").textContent = "Tu sesión expiró. Ingresa otra vez."; }
 const lockState = l => !l ? 0 : l.f24 >= 20 ? 3 : l.f15 >= 8 ? 2 : 1;
 async function loadLocks(){
   const t = ss.get("eslt_teacher"); if (!t) return;
@@ -491,18 +506,20 @@ $("tbl").addEventListener("click", async e => {
    ===================================================================== */
 document.addEventListener("click", e => { const a = e.target.closest("[data-stu]"); if (a){ e.preventDefault(); openFicha(a.dataset.stu); } });
 addEventListener("keydown", e => { if (e.key === "Escape") closeFicha(); });
-function closeFicha(){ $("ficha").classList.add("hidden"); document.body.classList.remove("ficha-on"); }
+function closeFicha(){ openFicha.seq=(openFicha.seq||0)+1; $("ficha-body").replaceChildren(); $("ficha").classList.add("hidden"); document.body.classList.remove("ficha-on"); }
 async function openFicha(id, schoolYear){
+  const seq=openFicha.seq=(openFicha.seq||0)+1;
   const t = ss.get("eslt_teacher"); if (!t) return;
   $("ficha").classList.remove("hidden"); document.body.classList.add("ficha-on"); $("ficha").scrollTop = 0;
   $("ficha-body").innerHTML = `<div class="box empty">Cargando ficha…</div>`;
   try {
     const per = schoolYear ? { days:400, year:schoolYear === (data.year || new Date().getFullYear()) ? null : schoolYear } :
-      view === "analysis" ? period() : { days: 120, year: null }, days = per.days;
+      view === "analysis" || view === "curr" ? period() : { days: 400, year: null }, days = per.days;
     const r = await db("eslt_teacher_student", { p_token: t, p_student: id, p_days: per.days, p_year: per.year });
+    if (seq!==openFicha.seq) return;
     if (!r.ok){ closeFicha(); if (r.error === "session") expired(); return; }
     renderFicha(r, days);
-  } catch(err){ $("ficha-body").innerHTML = `<div class="box empty">No se pudo cargar la ficha. Revisa tu internet. <button class="btn ghost sm" type="button" onclick="closeFicha()">Cerrar</button></div>`; }
+  } catch(err){ if(seq!==openFicha.seq)return; $("ficha-body").innerHTML = `<div class="box empty">No se pudo cargar la ficha. Revisa tu internet. <button class="btn ghost sm" type="button" onclick="closeFicha()">Cerrar</button></div>`; }
 }
 function renderFicha(r, days){
   const s = r.student, games = r.games || [], daily = (r.daily || []).slice(-30), wrong = r.wrong || [];
@@ -511,7 +528,7 @@ function renderFicha(r, days){
   const gshort = id => gname(id).split(" · ")[0].split(":")[0].split(" (")[0];
   const total = games.reduce((a, g) => a + g.total, 0), mins = Math.round(games.reduce((a, g) => a + (+g.ms || 0), 0) / 60000);
   const skills = games.flatMap(g => Object.entries(g.skills_first || {}).map(([k, v]) => ({ g: g.game, k, ok: v[0], t: v[1], p: pct(v[0], v[1]) })));
-  const first = skills.reduce((a, x) => [a[0] + x.ok, a[1] + x.t], [0, 0]);
+  const first = Progress.first(games);
   const strong = skills.filter(x => x.t >= 5 && x.p >= 75).sort((a, b) => b.p - a.p).slice(0, 6);
   const weak = skills.filter(x => x.t >= 5 && x.p < 50).sort((a, b) => a.p - b.p).slice(0, 6);
   const chip = (x, withGame) => `<span class="chipk ${lv(x.p)}" title="${esc(gname(x.g))}">${esc(sname(x.g, x.k))}${withGame ? " · " + esc(gshort(x.g)) : ""} ${x.p}% <small>(${x.ok}/${x.t})</small></span>`;
@@ -527,6 +544,7 @@ function renderFicha(r, days){
       <div class="card"><b>${(r.daily || []).length}</b><span>Días con actividad</span></div>
       <div class="card"><b>${mins}<span style="font-size:16px;color:var(--mut)"> min</span></b><span>Respondiendo preguntas (solo juegos que miden el tiempo)</span></div>
     </div>
+    ${games.length ? '<div><label>Juego para analizar <select style="max-width:100%" id="student-game"></select></label><div id="student-progress"></div></div>' : ''}
     <div class="box"><h2>Resumen</h2>
       ${!total ? `<p class="sub" style="margin:0">Aún no hay respuestas de este alumno en el período. Recuerda que solo se guardan cuando juega <b>con su sesión iniciada</b>.</p>`
         : `<p class="sub">Habilidades con al menos 5 preguntas respondidas, medidas al primer intento.</p>
@@ -543,12 +561,24 @@ function renderFicha(r, days){
       <div class="kv"><div><b>XP</b>${last.xp ?? "—"}</div><div><b>Racha de días</b>${last.streak ?? "—"}</div><div><b>Palabras del día completas</b>${last.words ?? "—"}</div>
         <div><b>Pronunciación (promedio)</b>${last.pron_avg ?? "—"}</div><div><b>Sonidos a mejorar</b>${esc(last.sound_issues || "—")}</div>
         <div><b>Palabras difíciles</b>${esc(last.hard_words || "—")}</div><div><b>Challenge Zone</b>${esc(last.zone_summary || "—")}</div></div></div>` : ""}
-    ${daily.length ? `<div class="box"><h2>Actividad por día</h2><p class="sub">Respuestas por día y porcentaje correcto (últimos 30 días con actividad).</p>
+    ${daily.length ? `<div class="box"><h2>Actividad por día · todos los intentos</h2><p class="sub">Respuestas por día y porcentaje correcto (últimos 30 días con actividad).</p>
       <div class="days" style="height:170px">${(m => daily.map(d => { const p = pct(d.ok, d.total); return `<div class="d" title="${d.total} respuestas · ${p}% correctas"><b>${d.total}</b><i style="height:${Math.max(4, Math.round(d.total / m * 100))}%"></i><span>${d.day.slice(8, 10)}/${d.day.slice(5, 7)}</span><span>${p}%</span></div>`; }).join(""))(Math.max(...daily.map(d => d.total)))}</div></div>` : ""}
     ${wrong.length ? `<div class="box"><h2>Últimos errores</h2><p class="sub">Las ${wrong.length} respuestas incorrectas más recientes: sirven para conversar con el alumno sobre qué confundió.</p>
       <div class="table"><table><thead><tr><th>Fecha</th><th>Juego</th><th>Pregunta</th><th>Respondió</th><th>Correcta</th></tr></thead><tbody>
       ${wrong.map(w => `<tr><td>${fmtDate(w.at)}</td><td style="white-space:normal;min-width:120px">${esc(gshort(w.game))}<br><span class="skill">${esc(sname(w.game, w.skill))}</span></td>
         <td class="q">${esc(w.question)}</td><td class="wrapcell">${esc(w.chosen || "—")}</td><td class="wrapcell" style="color:inherit">${esc(w.right_answer || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
+  if(games.length) {
+    const select=$("student-game");
+    for(const x of games) select.add(new Option(gname(x.game),x.game));
+    const preferred=view==="courses"?$("sc-game").value:$("f-game").value;
+    if(games.some(x=>x.game===preferred)) select.value=preferred;
+    select.onchange=()=>{
+      const gid=select.value, entry=games.find(x=>x.game===gid);
+      Progress.mount($("student-progress"),{request:progressRequest,expire:expired,students:[s],gid,
+        game:GAMES[gid]||{name:gid,skills:{}},year:r.year||data.year,days,individual:true,expected:Progress.first([entry])});
+    };
+    select.onchange();
+  }
 }
 
 /* =====================================================================

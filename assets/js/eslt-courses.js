@@ -43,6 +43,7 @@ function initSchoolCourses({ root, request, students, year, games, ficha, expire
       <p class="sub">Elige un juego para ver los primeros intentos. Pulsa el nombre del alumno para abrir su ficha anual completa.</p>
       <div id="sc-summary" class="cards"></div>
       <div id="sc-skills" class="sc-line"></div>
+      <div id="sc-progress"></div>
       <div class="table"><table><thead><tr><th>Alumno</th><th>Sección actual</th><th>Primer intento</th><th>Preguntas</th><th>Días</th><th>Última actividad</th><th></th></tr></thead>
       <tbody id="sc-rows"></tbody></table></div>
       <p id="sc-note" class="sub" role="status"></p>
@@ -76,7 +77,7 @@ function initSchoolCourses({ root, request, students, year, games, ficha, expire
   }
   function reset() {
     generation++; query++; groups = []; reportRows = []; selected = ''; local = false;
-    for (const id of ['options','rows','summary','skills','select','section']) el(id).replaceChildren();
+    for (const id of ['options','rows','summary','skills','select','section','progress']) el(id).replaceChildren();
     tools.classList.add('hidden'); checked.clear();
     el('main').classList.add('hidden'); closeForms(); info('');
     el('storage').textContent = '';
@@ -168,6 +169,7 @@ function initSchoolCourses({ root, request, students, year, games, ficha, expire
   el('search').oninput = el('section').onchange = candidates;
   el('add').onclick = () => save({...current(), members:[...current().members,...checked]});
   async function progress() {
+    el('progress').replaceChildren();
     const id = ++query, group = current(), gid = el('game').value;
     el('title').textContent = 'Progreso anual · ' + group.year;
     el('note').textContent = ''; el('csv').disabled = true;
@@ -196,7 +198,7 @@ function initSchoolCourses({ root, request, students, year, games, ficha, expire
         const [a,b] = bySkill.get(code) || [0,0];
         bySkill.set(code,[a+Number(ok),b+Number(count)]);
       }
-      const [correct, n] = Object.values(result?.skills_first || {}).reduce(([a,b],[x,y])=>[a+Number(x),b+Number(y)],[0,0]);
+      const [correct, n] = Progress.first([result]);
       hits += correct; total += n; if (n) played++;
       const row = make('tr'), name = make('button',s.name,'sc-link');
       name.onclick = () => ficha(s.id,group.year);
@@ -227,6 +229,9 @@ function initSchoolCourses({ root, request, students, year, games, ficha, expire
       const card = make('div',null,'card'); card.append(make('b',value),make('span',title)); el('summary').append(card);
     }
     el('csv').disabled = failed || group.year > year();
+    if (!el('csv').disabled) Progress.mount(el('progress'), {
+      request,expire,students:list,gid,game:games[gid],year:group.year,expected:[hits,total]
+    });
     el('note').textContent = failed ? 'No se pudieron cargar los resultados. Prueba Actualizar.' :
       group.year > year() ? 'Curso preparado para el próximo año escolar.' : 'El guion indica que no hay evidencia. El cálculo incluye las respuestas de todo el año de cada cuenta.';
   }
