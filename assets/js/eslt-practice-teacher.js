@@ -15,8 +15,8 @@ const PracticeTeacher=(()=>{
   const date=d=>d?new Date(d).toLocaleDateString('es-CL',{timeZone:'America/Santiago'}):'—';
   const score=(a,n)=>n?Math.round(100*a/n)+' % · '+a+'/'+n:'Sin evidencia';
   const label=s=>[s.group,s.game,s.skill,s.topic,s.period].filter(Boolean).join(' · ');
-  let seq=0;
-  function close(){seq++;dlg.close();dlg.replaceChildren();}
+  let seq=0,compareState={};
+  function close(){seq++;compareState={};dlg.close();dlg.removeAttribute('aria-busy');dlg.replaceChildren();}
   dlg.addEventListener('cancel',e=>{e.preventDefault();close()});
   function layout(title,content){
     dlg.innerHTML=`<div class="rf-head"><div><small>ESL TEACHER · REFUERZO</small><h2>${esc(title)}</h2></div>
@@ -43,8 +43,28 @@ const PracticeTeacher=(()=>{
     }catch(e){if(request===seq&&dlg.open)status('No se pudo confirmar la operación. Revisa la conexión y vuelve a intentarlo.');}
     finally{if(request===seq)dlg.removeAttribute('aria-busy');}
   }
+  function compare(){
+    layout('Diagnóstico y refuerzos','<div class="rf-row"><button class="btn ghost sm" data-back>← Refuerzos</button><button class="btn ghost sm" data-reload>Actualizar</button></div><div class="cmp" data-comparison>Cargando…</div>');
+    find('[data-back]').onclick=list;
+    find('[data-reload]').onclick=compare;
+    run('list',{},({tasks})=>{
+      const owner=ss.get('eslt_teacher'),root=find('[data-comparison]');
+      PracticeCompare.overview(root,tasks,{
+        state:compareState,
+        read:async id=>{
+          if(!root.isConnected || owner!==ss.get('eslt_teacher'))return;
+          const res=await progressRequest('eslt_teacher_practice',{p_action:'detail',p_data:{id}});
+          if(!root.isConnected || owner!==ss.get('eslt_teacher'))return;
+          if(res.error==='session'){close();expired();return;}
+          return res.ok?res.task:null;
+        },
+        open:id=>run('detail',{id},res=>detail(res,false,compareState.sid))
+      });
+    });
+  }
   function list(){
-    layout('Seguimiento de refuerzos','<div class="rf-row"><input type="search" placeholder="Buscar por curso, juego o actividad…" aria-label="Buscar refuerzo" data-filter><button class="btn ghost sm" data-reload>Actualizar</button></div><div data-tasks>Cargando…</div>');
+    layout('Seguimiento de refuerzos','<div class="rf-row"><button class="btn green sm" data-compare-open>Comparar resultados</button><input type="search" placeholder="Buscar por curso, juego o actividad…" aria-label="Buscar refuerzo" data-filter><button class="btn ghost sm" data-reload>Actualizar</button></div><div data-tasks>Cargando…</div>');
+    find('[data-compare-open]').onclick=compare;
     find('[data-reload]').onclick=list;
     run('list',{},({tasks,today})=>{
       find('[data-tasks]').innerHTML=tasks.map(t=>`<button class="rf-item" data-task="${esc(t.id)}">
@@ -60,7 +80,7 @@ const PracticeTeacher=(()=>{
       find('[data-filter]').dispatchEvent(new Event('input'));
     });
   }
-  function detail({task:t,today},created=false){
+  function detail({task:t,today},created=false,focus=''){
     const learners=t.students||[],n=t.questions.length;
     const started=learners.filter(s=>s.started).length,finished=learners.filter(s=>s.finished).length;
     const hits=learners.reduce((a,s)=>a+s.hits,0),total=learners.reduce((a,s)=>a+s.attempts.length,0);
@@ -84,15 +104,20 @@ const PracticeTeacher=(()=>{
       <div class="rf-metrics"><div><b>${finished}/${learners.length}</b>Completaron</div><div><b>${started-finished}</b>En curso</div>
         <div><b>${learners.length-started}</b>Pendientes</div><div><b>${score(hits,total)}</b>Primer intento</div></div>
       <progress value="${finished}" max="${learners.length}" aria-label="Alumnos que terminaron"></progress>
-      <p>El gráfico inicial es una referencia del momento de asignación. La tarea mide preguntas propias. Los aciertos incluyen solo las preguntas ya respondidas.</p>
+      <div class="cmp" data-task-comparison></div>
+      <div class="rf-row"><h3>Seguimiento individual</h3><button class="rf-link" data-compare-open>Comparar otras actividades →</button></div>
+      <p>La tabla también incluye respuestas de tareas en curso. El diagnóstico corresponde al momento de asignación.</p>
       <div class="rf-scroll"><table><thead><tr>${cols.map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>
         ${rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>
       <h3>¿Qué conviene repasar?</h3><ol>${questions}</ol>`);
+    PracticeCompare.detail(find('[data-task-comparison]'),t,focus);
+    find('[data-compare-open]').onclick=compare;
     find('[data-back]').onclick=list;
-    find('[data-reload]').onclick=()=>run('detail',{id:t.id},detail);
+    const redraw=res=>detail(res,false,find('[data-person-compare]').value);
+    find('[data-reload]').onclick=()=>run('detail',{id:t.id},redraw);
     find('[data-close]').onclick=()=>{
       if(!t.closed&&!confirm('¿Cerrar esta actividad para todos los alumnos? Se conservará el progreso y podrás reabrirla.'))return;
-      run(t.closed?'reopen':'close',{id:t.id},detail);
+      run(t.closed?'reopen':'close',{id:t.id},redraw);
     };
     find('[data-csv]').onclick=()=>{
       const out=[['Refuerzo','Origen',...cols],...rows.map(r=>[t.title,label(t.source),...r])];

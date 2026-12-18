@@ -164,7 +164,9 @@ const Progress = (() => {
         const period=[data.year,days<400?'Últimos '+days+' días':'',month?months[month-1]:''].filter(Boolean).join(' · ');
         const group=root.id==='sc-progress'?document.getElementById('sc-select')?.selectedOptions[0]?.textContent:
           [...new Set(students.map(s=>s.section))].join(', ');
-        PracticeTeacher.create({students,source:{group,gid,game:game.name,skill:k?skill(k):'',topic,period}});
+        const focusSkill=k?skill(k):skills.length===1?skill(skills[0].id):'';
+        const focusTopic=topic||(topics.length===1?topics[0].id:'');
+        PracticeTeacher.create({students,source:{group,gid,game:game.name,skill:focusSkill,topic:focusTopic,period}});
       };
       dl.disabled=!subset.length;
       dl.onclick=()=>csv(subset,names,skill,game.name,data.year);
