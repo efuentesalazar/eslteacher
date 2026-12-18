@@ -15,7 +15,7 @@ const TeacherReports=(()=>{
   const date=s=>s.split('-').reverse().join('/');
   const day=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'America/Santiago'});
   // Todos los comandos y textos se serializan en ASCII. Los literales usan WinAnsi en hexadecimal.
-  function documentPDF(pageCount){
+  function documentPDF(pageCount,proof){
     const pages=[];
     const ctx=document.createElement('canvas').getContext('2d');
     const clean=s=>String(s).normalize('NFC').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
@@ -23,6 +23,7 @@ const TeacherReports=(()=>{
     const rgb=h=>h.match(/../g).map(v=>(parseInt(v,16)/255).toFixed(3)).join(' ');
     const add=cmd=>pages[pages.length-1]+=cmd+'\n';
     function rect(x,y,w,h,color){
+      if(proof){proof.fillStyle='#'+color;proof.fillRect(x,y,w,h);return;}
       if(w>0)add(rgb(color)+' rg '+[x,842-y-h,w,h].map(n=>n.toFixed(2)).join(' ')+' re f');
     }
     function text(x,y,s,size=10,color=navy,bold=false,max=510){
@@ -30,6 +31,11 @@ const TeacherReports=(()=>{
       if(!s)return;
       const scale=Math.min(100,Math.floor(max*100/width(s,size,bold)));
       if(scale<54)throw Error('length');
+      if(proof){
+        proof.font=ctx.font;proof.fillStyle='#'+color;
+        proof.fillText(s,x,y,max);
+        return;
+      }
       if(/[^\x20-\x7e\xa0-\xff]/.test(s)){
         // Conservar nombres con caracteres ajenos a WinAnsi mediante el tipo de letra del navegador.
         const canvas=document.createElement('canvas');
@@ -72,6 +78,7 @@ const TeacherReports=(()=>{
     function imageBox(img,x,y,w,h){
       const scale=Math.min(w/img.w,h/img.h);
       const rw=scale*img.w,rh=scale*img.h;
+      if(proof){proof.drawImage(img.canvas,x+(w-rw)/2,y+(h-rh)/2,rw,rh);return;}
       const transform=[rw,0,0,rh,x+(w-rw)/2,842-y-(h+rh)/2].map(n=>n.toFixed(2)).join(' ');
       add('q '+transform+' cm BI /W '+img.w+' /H '+img.h+' /CS /RGB /BPC 8 /F [/AHx /DCT] ID\n'+img.hex+'>\nEI Q');
     }
@@ -148,18 +155,11 @@ const TeacherReports=(()=>{
     }
     return {rect,text,lines,page,cover,save};
   }
-  function report(section,person,period,source,alerts,records,branding){
-    const {rect,text,lines,page,cover,save}=documentPDF(branding?3:2);
+  function report(section,person,period,source,alerts,records,branding,proof){
+    const {rect,text,lines,page,cover,save}=documentPDF(branding?3:2,proof);
     const personal=!!person;
     const students=source.students.filter(s=>!personal||s.id===person);
     if(!students.length)throw Error('roster');
-    const selected=new Set(students.map(s=>s.id));
-    const rows=students.flatMap(s=>s.rows||[]);
-    const skills=ESLT_CURR.perfil(rows,section).habilidades;
-    const min=ESLT_CURR.MIN;
-    const eligible=skills.filter(x=>x.t>=min).sort((a,b)=>a.ok/a.t-b.ok/b.t||b.t-a.t);
-    const evidence=students.filter(s=>s.rows?.some(x=>x[3]>0)).length;
-    const total=rows.reduce((a,v)=>a+v[3],0),hits=rows.reduce((a,v)=>a+v[2],0);
     const today=day(Date.now()),year=source.year;
     const student=students[0];
     const who=personal?student.name+(student.n?'   /   N° '+student.n:''):section;
@@ -169,6 +169,14 @@ const TeacherReports=(()=>{
       try{cover(branding,who,section,personal,span,today,year,branding.note(person));}
       catch(e){if(e.message==='notes')e.person=who;throw e;}
     }
+    if(proof)return;
+    const selected=new Set(students.map(s=>s.id));
+    const rows=students.flatMap(s=>s.rows||[]);
+    const skills=ESLT_CURR.perfil(rows,section).habilidades;
+    const min=ESLT_CURR.MIN;
+    const eligible=skills.filter(x=>x.t>=min).sort((a,b)=>a.ok/a.t-b.ok/b.t||b.t-a.t);
+    const evidence=students.filter(s=>s.rows?.some(x=>x[3]>0)).length;
+    const total=rows.reduce((a,v)=>a+v[3],0),hits=rows.reduce((a,v)=>a+v[2],0);
     page(who,identity+'   /   '+span,today,personal);
     function metric(i,value,label){
       const x=36+i*177;
@@ -354,7 +362,7 @@ const TeacherReports=(()=>{
     function encode(canvas){
       if(!canvas)return null;
       const binary=atob(canvas.savedLogo||jpeg(canvas));
-      return {w:canvas.width,h:canvas.height,hex:Array.from(binary,ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join('')};
+      return {canvas,w:canvas.width,h:canvas.height,hex:Array.from(binary,ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join('')};
     }
     function preview(input,canvas){
       const dest=input===logo?find('logo'):sign;
@@ -431,6 +439,8 @@ const TeacherReports=(()=>{
     let current=null,loading=false,requested=false,conflict=false;
     function controls(){
       const locked=loading||!withCover.checked||!!form.dataset.loading;
+      find('proof').disabled=locked;
+      find('proof').style.display=withCover.checked?'':'none';
       chooser.disabled=find('profile-refresh').disabled=locked;
       find('profile-save').disabled=locked||conflict;
       find('profile-save').textContent=current?'Actualizar perfil':'Guardar perfil';
@@ -622,11 +632,13 @@ const TeacherReports=(()=>{
           <textarea name="remarks" rows="3" maxlength="400" autocomplete="off" placeholder="Opcional. Deja este espacio vacío si prefieres escribir a mano."></textarea>
         </label>
         <small data-length></small>
+
         <p>Las observaciones se imprimen en la portada del destinatario elegido. La firma, las observaciones y los cambios sin guardar se eliminan al cerrar este formulario.</p>
       </div>
       <div hidden data-bulk><strong></strong><p>Incluye a quienes aún no tienen respuestas. El ZIP contiene datos personales. Extrae y comparte únicamente el PDF de cada familia.</p>
         <progress hidden aria-label="PDF preparados" style="width:100%"></progress></div>
-      <p role="status" aria-live="polite"></p><button type="submit" class="btn green">Descargar PDF</button></form>
+      <p role="status" aria-live="polite"></p><button type="submit" class="btn green">Descargar PDF</button>
+      <button class="btn" type="submit" data-proof style="display:none">Vista previa de portada</button></form>
       <small>El archivo se genera en este dispositivo. Guárdalo en una carpeta privada y verifica el destinatario antes de compartirlo.</small>`;
     const form=root.querySelector('form'),status=form.querySelector('[role=status]');
     const {course,student,period}=form.elements;
@@ -635,7 +647,7 @@ const TeacherReports=(()=>{
     groups.forEach(c=>course.add(new Option(c,c)));
     if(groups.includes($('f-sec').value))course.value=$('f-sec').value;
     const notice=root.querySelector('[data-bulk]'),progress=notice.querySelector('progress');
-    const submit=form.querySelector('[type=submit]'),exit=root.querySelector('button');
+    const submit=form.querySelector('[type=submit]:not([data-proof])'),exit=root.querySelector('button');
     const institution=setupCover(form);
     let roster=[];
     function describe(){
@@ -672,9 +684,9 @@ const TeacherReports=(()=>{
       e.preventDefault();
       if(!active()||form.dataset.loading)return;
       const section=course.value,who=student.value,days=Number(period.value);
-      const batch=who==='zip';
+      const batch=who==='zip',preview=e.submitter===form.querySelector('[data-proof]');
       form.dataset.loading='yes';
-      if(batch)exit.textContent='Cancelar descarga';
+      if(batch&&!preview)exit.textContent='Cancelar descarga';
       const disable=v=>Array.from(form.elements).forEach(x=>x.disabled=v);
       disable(true);status.textContent='Preparando el informe…';
       try{
@@ -685,6 +697,23 @@ const TeacherReports=(()=>{
           if(!r.ok)throw Error(r.error);
           return r;
         };
+        if(preview){
+          const person=batch?form.elements.recipient.value:who;
+          if(batch&&!person)throw Error('roster');
+          const source={students:roster,year:data.year||day(Date.now()).slice(0,4)};
+          if(!branding)throw Error('fields');
+          const viewer=document.createElement('dialog');
+          viewer.className='rf rf-dialog';
+          viewer.setAttribute('aria-label','Vista previa de portada');
+          viewer.innerHTML='<div class="rf-head"><strong>Vista previa de portada</strong><button type="button" class="btn">Volver a editar</button></div><canvas width="1190" height="1684" style="display:block;width:100%;max-width:595px;margin:12px auto;background:white;border:1px solid #c8d6e1;box-sizing:border-box"></canvas>';
+          const ctx=viewer.querySelector('canvas').getContext('2d');
+          ctx.scale(2,2);
+          report(section,person,days,source,null,null,branding,ctx);
+          viewer.querySelector('button').onclick=()=>viewer.close();
+          viewer.onclose=()=>viewer.remove();
+          root.append(viewer);viewer.showModal();status.textContent='';
+          return;
+        }
         const [source,alerts,log]=await Promise.all([
           call('eslt_teacher_curriculum',{p_section:section,p_days:days,p_year:null}),
           call('eslt_teacher_weekly_alerts',{p_section:section}),
