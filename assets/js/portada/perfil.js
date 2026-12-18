@@ -31,29 +31,26 @@ function renderLogin(){
   if (s){
     $("who-name").textContent = s.name; $("who-sec").textContent = s.section;
     $("who-av").textContent = pickAv;
-  } else {
-    $("l-section").innerHTML = `<option value="">— Elige tu curso —</option>` + SECTIONS.map(x => `<option>${x.id}</option>`).join("");
-    const last = store.get("lastSection", ""); if (last) $("l-section").value = last;
   }
   $("p-report-note").textContent = s ? "“Enviar reporte al profe” manda tu progreso directo a tu profesor."
-                                     : "Para enviar tu reporte, primero ingresa con tu curso, RUT y clave.";
+                                     : "Para enviar tu reporte, primero ingresa con tu RUT y clave.";
 }
 $("login").addEventListener("submit", async e => {
   e.preventDefault();
-  const section = $("l-section").value, rut = $("l-rut").value.trim(), pin = $("l-pin").value.trim(), msg = $("l-msg");
-  if (!section){ msg.textContent = "Elige tu curso."; shake($("l-section")); return; }
+  const rut = $("l-rut").value.trim(), pin = $("l-pin").value.trim(), msg = $("l-msg");
+
   if (!rutOk(rut)){ msg.textContent = "Revisa tu RUT. Escríbelo con guion, ej: 12345678-9"; shake($("l-rut")); return; }
   if (!/^\d{4}$/.test(pin)){ msg.textContent = "La clave tiene 4 números."; shake($("l-pin")); return; }
   $("l-go").disabled = true; msg.textContent = "Entrando…";
   try {
-    const r = await db("eslt_login", { p_section: section, p_rut: rut, p_pin: pin });
+    const r = await db("eslt_login_rut", { p_rut: rut, p_pin: pin });
     if (r.ok){
       // Si el progreso de este dispositivo es de OTRO alumno, no se mezcla
       const owner = store.get("owner", null);
       if (owner && owner !== r.sid) resetLocalProgress();
       store.set("owner", r.sid); store.set("rev", 0);
       store.set("session", { token: r.token, sid: r.sid, name: r.name, first_name: r.first_name, section: r.section, course: r.course });
-      store.set("lastSection", section);
+
       $("l-rut").value = ""; $("l-pin").value = ""; msg.textContent = "";
       sfx("correct"); confetti(80);
       toast(`👋 ¡Hola, ${r.first_name}! Tu progreso se guardará en la nube.`);
@@ -64,7 +61,7 @@ $("login").addEventListener("submit", async e => {
       sfx("wrong"); shake($("login"));
       msg.textContent = r.error === "locked_day" ? "Demasiados intentos hoy. Pídele a tu profe que te desbloquee o te dé una clave nueva."
                       : r.error === "locked" ? "Demasiados intentos. Espera 15 minutos o pide ayuda a tu profe."
-                                             : "Curso, RUT o clave incorrectos. Revisa e inténtalo otra vez.";
+                                             : "RUT o clave incorrectos. Revisa e inténtalo otra vez.";
     }
   } catch (err){
     msg.textContent = "No se pudo conectar. Revisa tu internet e inténtalo otra vez.";
@@ -103,7 +100,7 @@ function openProfile(){
   $("p-snd").innerHTML = ts.map(([k, c]) => `<span title="${esc(SOUNDS[k].how)}">${esc(SOUNDS[k].ipa)} ${esc(SOUNDS[k].label)} · ${c}</span>`).join("");
   lastFocus = document.activeElement;
   $("profile").classList.add("on");
-  setTimeout(() => (getSession() ? $("p-close") : $("l-section")).focus(), 60);
+  setTimeout(() => (getSession() ? $("p-close") : $("l-rut")).focus(), 60);
 }
 function closeProfile(){
   if (!$("profile").classList.contains("on")) return;
@@ -124,7 +121,7 @@ $("p-save").addEventListener("click", () => {
 // Envía el reporte a la base de datos del profe
 $("p-report").addEventListener("click", async () => {
   const sess = getSession();
-  if (!sess){ toast("🔑 Primero ingresa con tu curso, RUT y clave (arriba)."); shake($("login")); $("l-section").focus(); return; }
+  if (!sess){ toast("🔑 Primero ingresa con tu RUT y clave (arriba)."); shake($("login")); $("l-rut").focus(); return; }
   const report = reportSummary();
   const b = $("p-report"); b.disabled = true; const label = b.textContent; b.textContent = "Enviando…";
   try {

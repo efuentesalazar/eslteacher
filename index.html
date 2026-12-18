@@ -73,11 +73,10 @@
     <button class="icon-btn x" id="p-close" type="button" aria-label="Cerrar">✕</button>
     <h3 id="p-title">My profile · Mi perfil</h3>
 
-    <!-- Ingreso con curso + RUT + clave -->
+    <!-- Ingreso con RUT y clave -->
     <form id="login" class="login" autocomplete="off" novalidate>
-      <p class="hint">Ingresa para que tu profe reciba tus reportes.</p>
-      <label class="cap" for="l-section">Course · Curso</label>
-      <select id="l-section" required></select>
+      <p class="hint">Ingresa con tu RUT y clave. Tu curso se reconoce automáticamente.</p>
+
       <label class="cap" for="l-rut">RUT</label>
       <input id="l-rut" inputmode="text" maxlength="12" placeholder="Ej: 12345678-9" autocapitalize="characters" spellcheck="false">
       <label class="cap" for="l-pin">Clave · 4 dígitos</label>
@@ -187,6 +186,7 @@
       <a class="btn talk" href="#speak">🎙 Practice speaking</a>
       <button class="btn ghost" data-share type="button">📤 Share · Compartir</button>
       <button class="btn ghost" data-app type="button">📲 Download app</button>
+      <a class="btn ghost" href="profe.html" id="teacher-access">Acceso docente</a>
     </div>
     <span class="cap scroll">Choose a game · Elige un juego ↑</span>
   </section>
@@ -397,7 +397,7 @@
 <script src="assets/js/portada/voz.js"></script>
 <script src="assets/js/portada/diagnostico.js"></script>
 <script src="assets/js/portada/zone.js"></script>
-<script src="assets/js/portada/perfil.js"></script>
+<script src="assets/js/portada/perfil.js?v=rut1"></script>
 <script>
 (() => {
   const link=document.getElementById("practice-link");

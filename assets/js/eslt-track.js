@@ -103,8 +103,8 @@ async function leave(s) {
   location.href = '/';
 }
 
-/* ---------- Ingreso dentro del juego (mismo curso + RUT + clave que en eslteacher.cl) ---------- */
-const SECTIONS = ['5°A', '5°B', '6°A', '6°B', '7°A', '7°B', '8°A', '8°B', '1°A HC', '1°B HC', '3°B HC'];   // misma lista que assets/js/portada/datos.js
+/* ---------- Ingreso dentro del juego (mismo RUT + clave que en eslteacher.cl) ---------- */
+
 const PROGRESS_KEYS = ['xp', 'stats', 'hard', 'badges', 'wpDone', 'daysDone', 'best', 'attempts', 'profile'];
 const ls = { get(k) { try { return JSON.parse(localStorage.getItem('eslt_' + k)); } catch (e) { return null; } },
              set(k, v) { try { localStorage.setItem('eslt_' + k, JSON.stringify(v)); } catch (e) { } } };
@@ -128,12 +128,11 @@ export function openLogin() {
   ov.style.cssText = 'position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:16px;background:rgba(5,5,15,.78);overflow:auto;font:500 15px/1.45 system-ui,sans-serif';
   const field = 'display:block;width:100%;box-sizing:border-box;min-height:46px;margin:4px 0 12px;padding:8px 12px;border-radius:12px;border:2px solid #3a3a5c;background:#0f0f1f;color:#fff;font:inherit;font-size:16px';
   const label = 'display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#b9b9d6';
-  const last = ls.get('lastSection') || '';
+
   ov.innerHTML = `<form novalidate autocomplete="off" style="width:min(380px,100%);background:#17172e;color:#fff;border-radius:20px;border-top:5px solid #58cc02;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.6);text-align:left">
       <h2 style="margin:0 0 4px;font:700 22px/1.2 system-ui,sans-serif">🔑 Entrar · Log in</h2>
       <p style="margin:0 0 14px;color:#b9b9d6;font-size:14px">Ingresa para que tu profe vea tu avance en este juego.</p>
-      <label style="${label}" for="eslt-l-sec">Curso · Course</label>
-      <select id="eslt-l-sec" style="${field}"><option value="">— Elige tu curso —</option>${SECTIONS.map(x => `<option${x === last ? ' selected' : ''}>${x}</option>`).join('')}</select>
+
       <label style="${label}" for="eslt-l-rut">RUT</label>
       <input id="eslt-l-rut" maxlength="12" placeholder="Ej: 12345678-9" autocapitalize="characters" spellcheck="false" style="${field}">
       <label style="${label}" for="eslt-l-pin">Clave · 4 dígitos</label>
@@ -153,30 +152,30 @@ export function openLogin() {
   $('eslt-l-no').addEventListener('click', close);
   ov.querySelector('form').addEventListener('submit', async e => {
     e.preventDefault();
-    const section = $('eslt-l-sec').value, rut = $('eslt-l-rut').value.trim(), pin = $('eslt-l-pin').value.trim();
-    if (!section) { msg('Elige tu curso.'); $('eslt-l-sec').focus(); return; }
+    const rut = $('eslt-l-rut').value.trim(), pin = $('eslt-l-pin').value.trim();
+
     if (!rutOk(rut)) { msg('Revisa tu RUT. Escríbelo con guion, ej: 12345678-9'); $('eslt-l-rut').focus(); return; }
     if (!/^\d{4}$/.test(pin)) { msg('La clave tiene 4 números.'); $('eslt-l-pin').focus(); return; }
     const go = ov.querySelector('[type=submit]'); go.disabled = true; msg('Entrando…');
     let r = null;
-    try { r = await rpc('eslt_login', { p_section: section, p_rut: rut, p_pin: pin }); } catch (err) { }
+    try { r = await rpc('eslt_login_rut', { p_rut: rut, p_pin: pin }); } catch (err) { }
     go.disabled = false;
     if (!r) { msg('No se pudo conectar. Revisa tu internet e inténtalo otra vez.'); return; }
     if (!r.ok) {
       msg(r.error === 'locked_day' ? 'Demasiados intentos hoy. Pídele a tu profe que te desbloquee o te dé una clave nueva.'
         : r.error === 'locked' ? 'Demasiados intentos. Espera 15 minutos o pide ayuda a tu profe.'
-        : 'Curso, RUT o clave incorrectos. Revisa e inténtalo otra vez.');
+        : 'RUT o clave incorrectos. Revisa e inténtalo otra vez.');
       return;
     }
     // Igual que en la portada: si el progreso guardado en este equipo es de OTRO alumno, no se mezcla
     const owner = ls.get('owner');
     if (owner && owner !== r.sid) PROGRESS_KEYS.forEach(k => { try { localStorage.removeItem('eslt_' + k); } catch (err) { } });
-    ls.set('owner', r.sid); ls.set('rev', 0); ls.set('lastSection', section);
+    ls.set('owner', r.sid); ls.set('rev', 0);
     ls.set('session', { token: r.token, sid: r.sid, name: r.name, first_name: r.first_name, section: r.section, course: r.course });
     location.reload();
   });
   document.body.appendChild(ov);
-  setTimeout(() => (last ? $('eslt-l-rut') : $('eslt-l-sec')).focus(), 60);
+  setTimeout(() => $('eslt-l-rut')?.focus(), 60);
 }
 // El aviso "Entra en eslteacher.cl" del menú de cada juego ahora abre el ingreso aquí mismo
 addEventListener('click', e => {
