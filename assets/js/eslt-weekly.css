@@ -49,3 +49,11 @@
 .wg-case{justify-content:space-between;border-top:1px solid #374668;padding:12px 0}
 .wg-case>div{flex:1 1 235px;min-width:0}
 .wg-item:focus{outline:3px solid #8dd9ff;outline-offset:2px}
+
+.int-log{width:min(760px,96vw)}
+.int-log textarea,.int-log input,.int-log select{min-width:0;width:100%;font:inherit;color:#fff;background:#121b32;border:1px solid #677999;border-radius:11px;padding:11px}
+.int-log textarea{resize:vertical}
+.int-log .wg-bars>div{background:#192b48;padding:14px;border-radius:14px}
+.int-log .wg-bars strong{display:block;margin:8px 0}
+.int-log [data-int=status]:not(:empty){padding:10px;color:#ffdf99}
+.int-log .wg-item{background:#142138}

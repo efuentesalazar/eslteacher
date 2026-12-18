@@ -27,7 +27,12 @@ const AnnualEvidence=(()=>{
     if(!weekly.ok || ss.get('eslt_teacher')!==token)throw Error(weekly.error||'session');
     out.weekly=weekly.rows;
     out.counts.weekly=weekly.rows.length;
-    out.version=3;
+    say('Intervenciones…');
+    const log=await db('eslt_teacher_interventions',{p_token:token,p_action:'list',p_data:{}});
+    if(!log.ok || ss.get('eslt_teacher')!==token)throw Error(log.error||'session');
+    out.interventions=log.rows;
+    out.counts.interventions=log.rows.length;
+    out.version=4;
     out.about='Respaldo de datos académicos. Excluye claves y RUT de acceso. Los resúmenes recientes se calculan desde answers. archive contiene los años ya depurados.';
   }
   function open(){

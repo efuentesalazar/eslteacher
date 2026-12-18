@@ -197,7 +197,10 @@ const WeeklyGoals=(()=>{
             const list=signals.filter(x=>x.type===type);
             cases.innerHTML='<p>'+reasons[type][1]+'</p>'+list.map((x,i)=>
               '<div class="wg-case"><div><b>'+esc(roster.get(x.sid).name)+(x.skill?' · '+labels[x.skill]:'')+'</b>'+
-              '<small>'+esc(x.detail)+'</small></div>'+button('case'+i,'Ver alumno')+'</div>').join('');
+              '<small>'+esc(x.detail)+'</small></div>'+button('case'+i,'Ver alumno')+button('act'+i,'Registrar intervención')+'</div>').join('');
+            list.forEach((x,i)=>get('act'+i).onclick=()=>Interventions.open({
+              sid:x.sid,name:roster.get(x.sid).name,section:course,week:r.current,kind:x.type,skill:x.skill,detail:x.detail
+            }));
             list.forEach((x,i)=>get('case'+i).onclick=()=>{
               get('skill').value=get('filter').value='';
               get('search').value=roster.get(x.sid).name;
