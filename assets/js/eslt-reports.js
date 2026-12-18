@@ -334,6 +334,25 @@ const TeacherReports=(()=>{
     if(active())return zip.finish();
   }
   // La firma y las observaciones solo viven en este diálogo.
+  function observation(students,section,days){
+    const rows=students.flatMap(s=>s.rows||[]);
+    const span=days===400?'Este año escolar':'En los últimos '+days+' días del año escolar';
+    const skills=ESLT_CURR.perfil(rows,section).habilidades
+      .filter(s=>s.t>=ESLT_CURR.MIN&&tips[s.id]).sort((a,b)=>a.ok/a.t-b.ok/b.t||b.t-a.t);
+    if(!skills.length){
+      return span+', '+(rows.some(r=>r[3]>0)?'faltan datos para valorar una habilidad con suficiente evidencia.':'no se registraron respuestas.')+
+        ' Se sugiere realizar una actividad breve y reunir al menos '+ESLT_CURR.MIN+' primeros intentos por habilidad.';
+    }
+    const low=skills[0],high=skills[skills.length-1];
+    const result=s=>names[s.id].toLowerCase()+' ('+s.ok+' de '+s.t+' al primer intento)';
+    const strong=high.ok/high.t>=.75;
+    const text=[span+(strong?', destaca el desempeño en '+result(high):', conviene reforzar '+result(low))+'.'];
+    if(low.ok/low.t<.75){
+      if(strong)text.push('Conviene reforzar '+result(low)+'.');
+      text.push(tips[low.id]);
+    }else text.push('Se recomienda aplicar lo aprendido en un contexto nuevo y revisar las respuestas con ejemplos.');
+    return text.join(' ');
+  }
   function setupCover(form){
     const {withCover,course,student,school,teacher,recipient,remarks,logo,signature}=form.elements;
     const find=key=>form.querySelector('[data-'+key+']');
@@ -419,10 +438,18 @@ const TeacherReports=(()=>{
     function count(){
       find('length').textContent=remarks.value.length+' de 400 caracteres · máximo 9 líneas impresas';
     }
+    const period=form.elements.period;
+    const noteKey=id=>JSON.stringify([course.value,id,period.value]);
+    const suggest=find('suggest'),draft=find('draft'),use=find('use-note');
+    let evidence=null,request=0;
     function selectNote(){
       const batch=student.value==='zip';
       const id=batch?recipient.value:student.value;
-      selectedKey=JSON.stringify([course.value,id]);
+      selectedKey=noteKey(id);
+      request++;
+      draft.textContent='';
+      use.hidden=true;
+      suggest.disabled=!course.value;
       remarks.value=notes.get(selectedKey)||'';
       remarks.disabled=!course.value;
       find('note-label').textContent=id?'Observaciones individuales':'Observaciones generales del curso';
@@ -432,6 +459,36 @@ const TeacherReports=(()=>{
       notes.set(selectedKey,remarks.value);count();
     };
     recipient.onchange=selectNote;
+    suggest.onclick=async()=>{
+      const stamp=++request,section=course.value,days=Number(period.value);
+      const id=student.value==='zip'?recipient.value:student.value;
+      if(!section||(student.value==='zip'&&!id))return;
+      suggest.disabled=true;use.hidden=true;
+      draft.textContent='Revisando los primeros intentos…';
+      try{
+        if(evidence?.section!==section||evidence.days!==days){
+          const res=await db('eslt_teacher_curriculum',{p_token:token,p_section:section,p_days:days,p_year:null});
+          if(!active()||stamp!==request)return;
+          if(res.error==='session'){close();expired();return;}
+          if(!res.ok||res.section!==section||!Array.isArray(res.students))throw Error();
+          evidence={section,days,students:res.students};
+        }
+        const group=evidence.students.filter(s=>!id||s.id===id);
+        if(!group.length)throw Error();
+        draft.textContent=observation(group,section,days);
+        use.hidden=false;
+      }catch{
+        if(active()&&stamp===request)draft.textContent='No se pudo preparar la sugerencia. Puedes escribir tu observación o volver a intentarlo.';
+      }finally{
+        if(active()&&stamp===request)suggest.disabled=false;
+      }
+    };
+    use.onclick=()=>{
+      if(!draft.textContent||use.hidden)return;
+      if(remarks.value.trim()&&!confirm('¿Reemplazar la observación escrita por esta sugerencia?'))return;
+      remarks.value=draft.textContent;remarks.oninput();remarks.focus();
+      draft.textContent='';use.hidden=true;
+    };
     // Selección explícita: el panel docente comparte perfiles entre sesiones.
     const token=ss.get('eslt_teacher');
     const active=()=>form.isConnected&&ss.get('eslt_teacher')===token;
@@ -571,7 +628,7 @@ const TeacherReports=(()=>{
       const [l,s]=await Promise.all([images.get(logo),images.get(signature)]);
       if((images.has(logo)&&!l)||(images.has(signature)&&!s))throw Error('image');
       return {school:school.value.trim(),teacher:teacher.value.trim(),term:form.elements.term.value,
-        logo:encode(l),signature:encode(signed?sign:s),note:id=>(notes.get(JSON.stringify([course.value,id]))||'').trim()};
+        logo:encode(l),signature:encode(signed?sign:s),note:id=>(notes.get(noteKey(id))||'').trim()};
     }
     return {update,read};
   }
@@ -628,6 +685,12 @@ const TeacherReports=(()=>{
           <button type="button" class="btn" data-profile-save>Guardar perfil</button>
         </div>
         <div data-note-picker hidden><label>Observaciones para<select name="recipient"></select></label></div>
+        <div style="border-left:3px solid #00756f;padding:6px 12px;margin:12px 0">
+          <button type="button" class="btn" data-suggest>Sugerir observación</button>
+          <small style="display:block;margin-top:6px">Se usan los primeros intentos del período elegido. Cada período conserva su propio texto mientras este formulario siga abierto.</small>
+          <p data-draft aria-live="polite"></p>
+          <span data-use-note hidden><button class="btn" type="button">Usar y editar</button></span>
+        </div>
         <label><span data-note-label>Observaciones</span>
           <textarea name="remarks" rows="3" maxlength="400" autocomplete="off" placeholder="Opcional. Deja este espacio vacío si prefieres escribir a mano."></textarea>
         </label>
