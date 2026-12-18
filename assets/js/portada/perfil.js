@@ -272,6 +272,7 @@ function mergeData(a, b){
   const pron = n(sa.pronCount) >= n(sb.pronCount) ? sa : sb;          // el promedio debe venir de un mismo lado
   const wp = { ...(b.wpDone || {}) };
   Object.entries(a.wpDone || {}).forEach(([i, steps]) => { wp[i] = { ...(wp[i] || {}), ...steps }; });
+  pruneDays(wp);
   const hd = { ...(b.hard || {}) };
   Object.entries(a.hard || {}).forEach(([i, c]) => { hd[i] = Math.max(n(hd[i]), n(c)); });
   return {

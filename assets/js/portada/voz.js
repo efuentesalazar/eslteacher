@@ -98,9 +98,17 @@ function dayOfYear(d = new Date()){
 }
 const todayIndex = (dayOfYear() - 1) % WORDS.length;
 const todayKey = new Date().toLocaleDateString("en-CA");      // AAAA-MM-DD
+const dailyKey = "day:" + todayKey;
+function stepsFor(i){
+  if (i !== todayIndex) return wpDone[i] || {};
+  return wpDone[dailyKey] || (daysDone.includes(todayKey) && wpDone[i]) || {};
+}
+function pruneDays(wp){
+  for (const k of Object.keys(wp)) if(k.startsWith("day:") && k !== dailyKey) delete wp[k];
+}
 let wIndex = todayIndex;
 const wordRe = (w, suffix = "") => new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + suffix + "\\b", "i");
-const dateOf = i => new Date(new Date().getFullYear(), 0, i + 1).toLocaleDateString("es-CL", { day:"numeric", month:"long" });
+const dateOf = i => (i === todayIndex ? new Date() : new Date(new Date().getFullYear(), 0, i + 1)).toLocaleDateString("es-CL", { day:"numeric", month:"long" });
 
 // Progreso: qué pasos se hicieron con cada palabra, y qué días se completó la palabra del día
 let wpDone = store.get("wpDone", {});            // { indice: { complete:1, write:1, say:1 } }
@@ -108,9 +116,10 @@ let daysDone = store.get("daysDone", []);        // ["2026-10-28", ...]
 const STEPS = ["complete", "write", "say"];
 function markStep(i, step){
   const first = !(wpDone[i] || {})[step];
+  if(i === todayIndex){ pruneDays(wpDone); wpDone[dailyKey] = {...stepsFor(i), [step]:1}; }
   wpDone[i] = { ...(wpDone[i] || {}), [step]: 1 }; store.set("wpDone", wpDone);
   if (first) addXP(15);
-  if (i === todayIndex && STEPS.every(s => wpDone[i][s]) && !daysDone.includes(todayKey)){
+  if (i === todayIndex && STEPS.every(s => stepsFor(i)[s]) && !daysDone.includes(todayKey)){
     daysDone = [...daysDone, todayKey].slice(-400); store.set("daysDone", daysDone);
     addXP(30); sfx("badge"); confetti(160);
     toast("🏆 ¡Completaste la palabra del día! +30 ⭐ · Racha: " + dayStreak() + (dayStreak() === 1 ? " día" : " días"));
@@ -124,7 +133,7 @@ function dayStreak(){
   return n;
 }
 function renderProgress(){
-  const p = wpDone[wIndex] || {};
+  const p = stepsFor(wIndex);
   const labels = { complete:"1 · Complete", write:"2 · Write", say:"3 · Say it" };
   $("wp-tabs").querySelectorAll(".chip").forEach(c => { c.textContent = labels[c.dataset.p] + (p[c.dataset.p] ? " ✓" : ""); });
   const done = STEPS.filter(s => p[s]).length, st = dayStreak();
@@ -190,12 +199,13 @@ function checkSentence(){
   $("wp-sent-actions").classList.add("hidden");
   if (!s){ $("wp-msg2").textContent = "Escribe una oración en inglés."; return; }
   if (!wordRe(w, "(s|es|ed|d|ing|'s)?").test(s)){ $("wp-msg2").textContent = `Tu oración debe usar la palabra “${w}”. ¡Inténtalo!`; return; }
+  if (/\b([a-z]+)(?:\s+\1){2,}\b/i.test(s) || /\b(the|a|an)\s+\1\b/i.test(s)){ $("wp-msg2").textContent = "Revisa las palabras repetidas y vuelve a intentarlo."; return; }
   if (n < 4){ $("wp-msg2").textContent = "Escribe una oración un poco más larga (mínimo 4 palabras)."; return; }
   if (norm(s).replace(/[^a-z ]/g, "") === norm(ex).replace(/[^a-z ]/g, "")){ $("wp-msg2").textContent = "Esa es la oración de ejemplo 😉 Crea una distinta, sobre ti o tu día."; return; }
   const tips = [];
   if (!/^[A-Z¿¡"“]/.test(s)) tips.push("empieza con mayúscula");
   if (!/[.!?]["”]?$/.test(s)) tips.push("termina con un punto (.), ! o ?");
-  $("wp-msg2").textContent = "✅ ¡Muy bien! Usaste “" + w + "” en tu propia oración." + (tips.length ? " Tip: " + tips.join(" y ") + "." : "");
+  $("wp-msg2").textContent = "Usaste “" + w + "”. Revisa el sujeto, el verbo y el sentido. Esta práctica no evalúa la gramática." + (tips.length ? " Tip: " + tips.join(" y ") + "." : "");
   $("wp-sent-actions").classList.remove("hidden");
   sfx("correct"); confetti(60, $("wp-check2"));
   store.set("lastSentence", { i: wIndex, s });
@@ -217,7 +227,8 @@ $("wp-say-word").addEventListener("click", () => { const [, w, es] = WORDS[wInde
 $("wp-say-ex").addEventListener("click", () => { const [, w, es, ex] = WORDS[wIndex]; goSpeak(ex, "⭐ Word of the day: " + w + " (" + es + ")", "sentences"); });
 $("wp-sent-say").addEventListener("click", () => goSpeak($("wp-sent").value.trim(), "⭐ Tu oración con “" + WORDS[wIndex][1] + "”", "own"));
 $("w-challenge").addEventListener("click", () => {
-  qzForce = wIndex; newQuiz();
+  qzForce = wIndex;
+  if(qz.done) newQuiz(); else if(qz.a === wIndex) qzForce=null; else toast("Responde la pregunta actual para practicar esta palabra.");
   goTo("challenge");
 });
 showWord();
@@ -243,6 +254,8 @@ function distractors(a, field, n = 2){
   return out;
 }
 function newQuiz(){
+  if(qz && !qz.done) return;
+  $("qz-next").disabled=true;
   qzCount++;
   let a;
   const hardNow = hardList();
@@ -275,7 +288,7 @@ function newQuiz(){
   $("qz-opts").querySelectorAll(".opt").forEach(b => b.addEventListener("click", () => answer(b)));
 }
 function answer(b){
-  if (qz.done) return; qz.done = true;
+  if (qz.done) return; qz.done = true; $("qz-next").disabled=false;
   const ok = +b.dataset.i === qz.a;
   { // queda en el Panel del profe (solo con sesión iniciada)
     const [, w, es, ex] = WORDS[qz.a];
@@ -296,12 +309,13 @@ function answer(b){
   if (ok && !reduced){ const s = $("qz-streak"); s.classList.remove("bump"); void s.offsetWidth; s.classList.add("bump"); }
   if (ok) speak(WORDS[qz.a][1]);
   checkBadges();
-  setTimeout(() => { if (qz.done) newQuiz(); }, ok ? 1100 : 2200);
+  const answered=qz;
+  setTimeout(() => { if (qz===answered && qz.done) newQuiz(); }, ok ? 1100 : 2200);
 }
 $("qz-modes").querySelectorAll(".chip[data-q]").forEach(c => c.addEventListener("click", () => {
   qzMode = c.dataset.q;
   $("qz-modes").querySelectorAll(".chip[data-q]").forEach(x => x.classList.toggle("on", x === c));
-  newQuiz();
+  if(qz.done) newQuiz(); else toast("El modo cambiará después de tu respuesta.");
 }));
 $("qz-next").addEventListener("click", newQuiz);
 $("qz-best").textContent = best;

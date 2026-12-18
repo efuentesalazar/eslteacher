@@ -113,7 +113,7 @@ const BADGES = [
   ["zone10",   "🧠", "10 rondas en Challenge Zone",    s => s.zoneRounds >= 10],
   ["zone100",  "💯", "Ronda perfecta en Challenge Zone", s => s.zonePerfect >= 1]
 ];
-const wordsCompleted = () => Object.values(wpDone).filter(p => STEPS.every(s => p[s])).length;
+const wordsCompleted = () => Object.entries(wpDone).filter(([key,p]) => !key.startsWith("day:") && STEPS.every(s => p[s])).length;
 const badgeStats = () => ({ words: wordsCompleted(), streak: dayStreak(), best, correct: stats.correct || 0,
   pron: stats.pronBest || 0, hardCleared: stats.hardCleared || 0, xp,
   zoneRounds: stats.zoneRounds || 0, zonePerfect: stats.zonePerfect || 0 });

@@ -26,6 +26,7 @@
 <link rel="preload" as="image" href="assets/mundos/isles.webp" media="(min-width: 761px)" fetchpriority="high">
 <link rel="preload" as="image" href="assets/mundos/m/isles.webp" media="(max-width: 760px)" fetchpriority="high">
 <link rel="stylesheet" href="assets/css/portada.css">
+<style>#qz-next:disabled{opacity:.55;cursor:default}</style>
 </head>
 <body>
 
@@ -181,12 +182,12 @@
     <p class="lead reveal d1">Elige tu nivel, entra al mundo y gana puntos respondiendo en inglés. Ahora también puedes grabar tu voz y practicar tu pronunciación.</p>
     <div class="row reveal d2">
       <button class="btn hint hidden" id="hero-login" type="button">🔑 Entrar con tu RUT · Log in</button>
+      <a class="btn ghost" href="profe.html" id="teacher-access">Acceso docente</a>
       <a id="practice-link" class="btn hint hidden" href="mi-avance.html#refuerzos">Mis refuerzos</a>
       <a class="btn play" href="#worlds">▶ Explore games</a>
       <a class="btn talk" href="#speak">🎙 Practice speaking</a>
       <button class="btn ghost" data-share type="button">📤 Share · Compartir</button>
       <button class="btn ghost" data-app type="button">📲 Download app</button>
-      <a class="btn ghost" href="profe.html" id="teacher-access">Acceso docente</a>
     </div>
     <span class="cap scroll">Choose a game · Elige un juego ↑</span>
   </section>
@@ -286,7 +287,7 @@
       </div>
       <p class="q" id="qz-q"></p>
       <div class="opts" id="qz-opts"></div>
-      <button class="btn ghost" id="qz-next" type="button">Next →</button>
+      <button class="btn ghost" id="qz-next" disabled type="button">Next →</button>
     </div>
   </section>
 

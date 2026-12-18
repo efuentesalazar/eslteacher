@@ -91,7 +91,7 @@
     GRAM: "Gramática y uso del lenguaje", WRITE: "Escritura (palabras y oraciones)", SPEAK: "Expresión oral"
   };
   // tipo de evidencia → habilidad general
-  const TIPO_HAB = { LISTEN: "LISTEN", DICT: "LISTEN", INSTR: "READ", READ_EXP: "READ", READ_INF: "READ", READ_REF: "READ",
+  const TIPO_HAB = { READ_GENERAL: "READ", LISTEN: "LISTEN", DICT: "LISTEN", INSTR: "READ", READ_EXP: "READ", READ_INF: "READ", READ_REF: "READ",
     VOCAB: "VOCAB", GRAM: "GRAM", WRITE: "WRITE", PRON: "SPEAK", CONV: "SPEAK" };
   const WORLDS = { L: "READ_EXP", I: "READ_INF", R: "READ_REF", C: "VOCAB" };
   const TIPOS = {
@@ -109,7 +109,8 @@
     "festival-worlds-1m": WORLDS, "festival-worlds2-1m": WORLDS, "traditions-1m": WORLDS, "tiktok-vine-3m": WORLDS,
     "trend-city-3m": { E: "READ_EXP", I: "READ_INF", V: "VOCAB", L: "GRAM", W: "GRAM" },
     "chest-quest-ew": { V: "VOCAB", G: "GRAM", R: "READ_EXP" },
-    "arena-overdrive": { VOC:"VOCAB", GRAM:"GRAM" },
+    "arena-overdrive": { VOC:"VOCAB", GRAM:"GRAM", READ:"READ_GENERAL" },
+    "hype-horde-3m": { DEF:"VOCAB", CTX:"VOCAB", COL:"VOCAB", SYN:"VOCAB" },
     "runeward": { VOC: "VOCAB", GRAM: "GRAM", READ: "READ_EXP", INF: "READ_INF", LIST: "LISTEN", ORD: "WRITE" },
     "talk-buddy": { TXT: "CONV", SPK: "CONV" },
     "spelling-bee": { EASY: "PRON", MED: "PRON", HARD: "PRON", EXP: "PRON", ABC: "PRON" },

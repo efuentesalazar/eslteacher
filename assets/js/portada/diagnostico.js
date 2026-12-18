@@ -186,7 +186,7 @@ function evaluate(){
   checkBadges();
   // Si la frase venía de la palabra del día y salió bien, se marca el paso 3
   if (wpSay && wpSay.text === target.text && data.score >= 60){
-    const already = (wpDone[wpSay.i] || {}).say;
+    const already = stepsFor(wpSay.i).say;
     markStep(wpSay.i, "say");
     if (!already) toast("⭐ ¡Paso 3 listo! Dijiste la palabra del día en voz alta.");
   }
