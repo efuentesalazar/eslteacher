@@ -189,6 +189,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 <script src="assets/js/eslt-progress.js?v=4"></script>
 <script src="assets/js/eslt-compare.js"></script>
 <script src="assets/js/eslt-practice-teacher.js?v=5"></script>
+<script src="assets/js/eslt-practice-groups.js"></script>
 <script src="assets/js/eslt-courses.js?v=2"></script>
 <script src="assets/js/eslt-annual.js"></script>
 <script src="assets/js/eslt-registration.js?v=code1"></script>
@@ -909,15 +910,23 @@ function setupHeatmap(all,query){
     <p class="sub">Desliza la tabla o elige una columna para ver esa habilidad junto al nombre.</p>
     <div class="table" tabindex="0" role="region" aria-label="Resultados por alumno y habilidad" data-matrix></div>
     ${historical?"":`<p data-selection aria-live="polite" style="margin:12px 0;overflow-wrap:anywhere"></p>
-      <button type="button" class="btn green" data-prepare>Preparar refuerzo</button>`}`;
+      <button type="button" class="btn green" data-prepare>Preparar refuerzo</button><div data-saved-groups></div>`}`;
   const find=sel=>root.querySelector(sel),focus=find("[data-focus]"),matrix=find("[data-matrix]");
   const group=()=>state.groups[state.focus];
   const eligible=x=>active.has(x.s.id)&&x.p.habilidades[state.focus].t>=C.MIN;
+  const updateSaved=historical?null:mountPracticeGroups(find("[data-saved-groups]"),section,()=>({
+    skill:all[0].p.habilidades[state.focus].id,days:period().days,
+    members:all.filter(x=>group().has(x.s.id)&&eligible(x)).map(x=>{
+      const h=x.p.habilidades[state.focus];
+      return {sid:x.s.id,hits:h.ok,n:h.t};
+    })
+  }));
   function count(){
     if(historical)return;
     const selected=all.filter(x=>group().has(x.s.id));
     find("[data-selection]").textContent=selected.length+" seleccionados"+(selected.length?" · "+selected.map(x=>x.s.name).join(", "):"");
     find("[data-prepare]").disabled=!selected.length;
+    updateSaved();
   }
   function draw(){
     const h=skills[state.focus],i=h.i;
