@@ -94,6 +94,31 @@ const StudyGuide = (() => {
     return norm(query).trim().split(/\s+/).every(term=>words.includes(term));
   }
   const link=(c,g)=>encodeURI(c.folder+"/"+g.file);
+  function missing(n){
+    const left=ESLT_CURR.MIN-n;
+    return left===1?"Falta 1 pregunta distinta":"Faltan "+left+" preguntas distintas";
+  }
+  function breakdown(id,games,course){
+    const entries=[];
+    for(const g of games){
+      const game=course?.games.find(item=>info(item).id===g.game);
+      const meta=window.ESLT_GAMES[g.game];
+      for(const [code,[hits,total]] of Object.entries(g.skills_first||{})){
+        if(!total || ESLT_CURR.skillOf(g.game,code)!==id)continue;
+        entries.push({game,total,hits,label:meta?.skills?.[code]||code,name:game?.title||meta?.name||g.game});
+      }
+    }
+    entries.sort((a,b)=>Number(a.total<ESLT_CURR.MIN)-Number(b.total<ESLT_CURR.MIN)||a.hits/a.total-b.hits/b.total);
+    const items=entries.map(({game,total,hits,label,name})=>{
+      const status=total<ESLT_CURR.MIN?missing(total):ESLT_CURR.ESTADOS[ESLT_CURR.estado(hits,total)];
+      const action=game?'<a href="'+link(course,game)+'">Abrir '+esc(name)+' ↗</a>':esc(name);
+      return '<li><div><strong>'+esc(label)+'</strong><small>'+action+'</small></div>'+
+        '<div><b>'+hits+' de '+total+'</b><small>'+status+'</small></div></li>';
+    });
+    return '<details class="sg-detail"><summary>Ver ejercicios de '+labels[id].toLowerCase()+'</summary>'+
+      '<p>El nivel de cada ejercicio se calcula desde '+ESLT_CURR.MIN+' preguntas distintas. Los juegos se abren en su inicio.</p>'+
+      '<ul>'+items.join("")+'</ul></details>';
+  }
   function plan(games,section,course){
     const level=ESLT_CURR.levelOf(section)||course;
     const c=COURSES.find(c=>c.id===level);
@@ -112,9 +137,9 @@ const StudyGuide = (() => {
     choices.sort((a,b)=>score(a)-score(b));
     const title=!focus?"Empieza a explorar":!eligible.length?"Sigue practicando":focus.ok/focus.t<.75?"Tu próxima práctica":"Mantén el ritmo";
     const reason=!focus?"Prueba un juego y vuelve para ver tus primeros resultados.":
-      !eligible.length?"Aún faltan datos. Necesitas al menos cinco preguntas por habilidad para orientar la práctica.":
+      !eligible.length?"Aún faltan datos. "+missing(focus.t)+" en "+labels[focus.id].toLowerCase()+" para orientar la práctica.":
       labels[focus.id]+" · acertaste "+focus.ok+" de "+focus.t+" al primer intento. "+
-      (focus.ok/focus.t<.75?"Practica esta habilidad antes de volver a revisar tus resultados.":"Superaste o alcanzaste el 75 % en las habilidades con suficiente evidencia.");
+      (focus.ok/focus.t<.75?"Practica esta habilidad antes de volver a revisar tus resultados.":"Alcanzaste al menos el 75 % en todas las habilidades con suficiente evidencia.");
     const gameCards=choices.slice(0,2).map(g=>{
       const e=evidence(g);
       const why=e?info(g).codes[e[0]]+" · "+e[1][0]+"/"+e[1][1]:info(g).topic;
@@ -123,7 +148,7 @@ const StudyGuide = (() => {
     const explore=id=>"./?course=all&skill="+(id||"")+"#worlds";
     const bars=rows.map(x=>{
       const n=Math.round(100*x.ok/x.t);
-      return '<a class="sg-bar" href="'+explore(x.id)+'"><strong>'+labels[x.id]+' ↗</strong><span>'+x.ok+'/'+x.t+' · '+n+' %'+(x.t<5?' · pocos datos':'')+'</span><i><b style="width:'+n+'%"></b></i></a>';
+      return '<a class="sg-bar" href="'+explore(x.id)+'"><strong>'+labels[x.id]+' ↗</strong><span>'+x.ok+'/'+x.t+' · '+n+' %'+(x.t<ESLT_CURR.MIN?' · '+missing(x.t):'')+'</span><i><b style="width:'+n+'%"></b></i></a>'+breakdown(x.id,games,c);
     }).join("");
     return '<div class="box" id="plan"><h2>'+title+'</h2><p class="sub">'+esc(reason)+'</p><div class="sg-options">'+gameCards+'</div>'+
       '<a class="sg-more" href="'+explore(focus?.id)+'">Explorar '+(focus?labels[focus.id].toLowerCase():"juegos")+' en todos los cursos →</a>'+

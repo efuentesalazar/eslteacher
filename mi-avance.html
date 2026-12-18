@@ -99,7 +99,7 @@ const session = () => { try { const s = JSON.parse(localStorage.getItem("eslt_se
 const rpc = async (fn, args) => { const r = await fetch(`${DB_URL}/rest/v1/rpc/${fn}`, { method:"POST", headers:{ apikey: DB_KEY, "Content-Type":"application/json" }, body: JSON.stringify(args) }); if (!r.ok) throw new Error("http " + r.status); return r.json(); };
 const pct = (ok, t) => t ? Math.round(ok / t * 100) : null;
 const lv = p => p < 50 ? "lv0" : p < 75 ? "lv1" : "lv2";
-const LV = ["A practicar", "Vas bien", "¡Lo dominas!"];
+const LV = ["A practicar", "Vas bien", "Logrado"];
 const gname = id => ((GAMES[id] || {}).name || id).replace(" (todos los cursos)", "");
 const gshort = id => gname(id).split(" · ")[0].split(":")[0];
 const sname = (id, k) => ((GAMES[id] || {}).skills || {})[k] || k || "Otras";
@@ -143,8 +143,8 @@ function render(r){
   const total = games.reduce((a, g) => a + g.total, 0), mins = Math.round(games.reduce((a, g) => a + (+g.ms || 0), 0) / 60000);
   const skills = games.flatMap(g => Object.entries(g.skills_first || {}).map(([k, v]) => ({ g: g.game, k, ok: v[0], t: v[1], p: pct(v[0], v[1]) })));
   const first = skills.reduce((a, x) => [a[0] + x.ok, a[1] + x.t], [0, 0]);
-  const strong = skills.filter(x => x.t >= 5 && x.p >= 75).sort((a, b) => b.p - a.p).slice(0, 5);
-  const weak = skills.filter(x => x.t >= 5 && x.p < 50).sort((a, b) => a.p - b.p).slice(0, 5);
+  const strong = skills.filter(x => x.t >= ESLT_CURR.MIN && x.ok/x.t >= .75).sort((a, b) => b.p - a.p).slice(0, 5);
+  const weak = skills.filter(x => x.t >= ESLT_CURR.MIN && x.ok/x.t < .50).sort((a, b) => a.p - b.p).slice(0, 5);
   const chip = x => `<span class="chip ${lv(x.p)}">${esc(sname(x.g, x.k))} · ${esc(gshort(x.g))} ${x.p}%</span>`;
   const maxDay = Math.max(1, ...daily.map(d => d.total));
   $("app").innerHTML = `
@@ -183,11 +183,11 @@ function render(r){
       ${ESLT_CURR.perfilHTML(ESLT_CURR.perfil(ESLT_CURR.rowsFromGames(games), st.section), { gname: gshort })}</div>` : ""}
 
     <div class="box" id="games-report"><h2>Por juego</h2>
-      <p class="sub">Porcentaje correcto al primer intento. <span class="chip lv0">A practicar: menos de 50%</span><span class="chip lv1">Vas bien: 50 a 74%</span><span class="chip lv2">¡Lo dominas!: 75% o más</span></p>
+      <p class="sub">Porcentaje correcto al primer intento. <span class="chip lv0">A practicar: menos de 50%</span><span class="chip lv1">Vas bien: 50 a 74%</span><span class="chip lv2">Logrado desde el 75%</span></p>
       ${games.map(g => `<div class="game"><h3>${esc(gname(g.game))}</h3>
         <div class="meta">${g.total} respuestas · ${g.days} ${g.days === 1 ? "día" : "días"} · última vez ${ago(g.last)}</div>
-        ${Object.entries(g.skills_first || {}).map(([k, v]) => { const p = pct(v[0], v[1]), few = v[1] < 5;
-          return `<div class="sk${few ? " few" : ""}"><span>${esc(sname(g.game, k))}</span><div class="bar" role="img" aria-label="${p}% · ${LV[p < 50 ? 0 : p < 75 ? 1 : 2]}"><i class="${lv(p)}" style="width:${p}%"></i></div>
+        ${Object.entries(g.skills_first || {}).map(([k, v]) => { const p = pct(v[0], v[1]), few = v[1] < ESLT_CURR.MIN, exact = v[1] ? 100*v[0]/v[1] : 0;
+          return `<div class="sk${few ? " few" : ""}"><span>${esc(sname(g.game, k))}</span><div class="bar" role="img" aria-label="${p}% · ${few ? "Evidencia insuficiente" : LV[exact < 50 ? 0 : exact < 75 ? 1 : 2]}"><i class="${few ? "" : lv(exact)}" style="width:${exact}%${few ? ";background:#91a1b9" : ""}"></i></div>
             <b>${p}% <small>(${v[0]} de ${v[1]})${few ? " · pocas" : ""}</small></b></div>`; }).join("")}</div>`).join("")}</div>`}
 
     ${rep ? `<div class="box"><h2>Práctica diaria en la portada</h2><p class="sub">Palabra del día, desafío rápido y pronunciación.</p>

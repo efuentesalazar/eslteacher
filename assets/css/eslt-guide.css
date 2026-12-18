@@ -17,3 +17,15 @@
 .sg-bar:hover strong,.sg-jumps a:hover,.sg-play:hover b{text-decoration:underline}
 @media(max-width:540px){#worlds .chip{padding:6px 9px;font-size:12px}#worlds .chips{gap:5px}.sg-tools select{width:100%}.sg-jumps a{padding:9px}}
 @media print{.sg-bar i b{background:#333;print-color-adjust:exact}.sg-play,.sg-more{display:none}}
+
+.sg-detail{border-bottom:1px solid #ffffff24;padding-bottom:6px;margin-bottom:6px}
+.sg-detail summary{cursor:pointer;color:#91e4ff;padding:10px 0;font-weight:600;font-size:14px}
+.sg-detail p,.sg-detail small{font-size:13px;color:var(--mut)}
+.sg-detail ul{list-style:none;padding:0;margin:10px 0;border-radius:12px;background:#10172e}
+.sg-detail li{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;padding:12px;font-size:14px;overflow-wrap:anywhere}
+.sg-detail li+li{border-top:1px solid #ffffff20}
+.sg-detail li div:last-child{text-align:right}
+.sg-detail small{display:block;margin-top:4px}
+.sg-detail a{display:inline-block;padding:4px 0;color:#91e4ff}
+.sg-detail :focus-visible,.sg-bar:focus-visible{outline:3px solid #ffe38e;outline-offset:3px}
+@media print{.sg-detail ul{background:white}.sg-detail summary,.sg-detail a,.sg-detail small{color:black}}
