@@ -97,7 +97,8 @@ const TeacherReports=(()=>{
     const evidence=students.filter(s=>s.rows?.some(x=>x[3]>0)).length;
     const total=rows.reduce((a,v)=>a+v[3],0),hits=rows.reduce((a,v)=>a+v[2],0);
     const today=day(Date.now()),year=source.year;
-    const who=personal?students[0].name:section;
+    const student=students[0];
+    const who=personal?student.name+(student.n?'   /   N° '+student.n:''):section;
     const span=period===400?'Año escolar '+year:'Últimos '+period+' días dentro de '+year;
     const identity=personal?section+'   /   Informe individual':'Informe de curso   /   '+students.length+' estudiantes';
     page(who,identity+'   /   '+span,today,personal);
@@ -187,6 +188,75 @@ const TeacherReports=(()=>{
     lines(36,749,'Registro del curso indicado. Las intervenciones se evalúan a los 14 días. Los resultados orientan la conversación pedagógica y deben complementarse con la observación en clase.',520,9);
     return save();
   }
+  // ZIP clásico, entradas UTF-8 sin compresión. Los PDF nunca salen del navegador.
+  function zipWriter(){
+    const parts=[],directory=[],encoder=new TextEncoder();
+    const [y,m,d]=day(Date.now()).split('-').map(Number);
+    const stamp=((y-1980)<<9)|(m<<5)|d;
+    const crcTable=Uint32Array.from({length:256},(_,i)=>{
+      for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0);
+      return i;
+    });
+    let offset=0,dirSize=0,count=0;
+    function header(size,signature){
+      const v=new DataView(new ArrayBuffer(size));
+      v.setUint32(0,signature,true);
+      return v;
+    }
+    async function add(name,blob){
+      const filename=encoder.encode(name),bytes=new Uint8Array(await blob.arrayBuffer());
+      if(!bytes.length||filename.length>65535||count>=65534)throw Error('size');
+      let crc=0xffffffff;
+      for(const byte of bytes)crc=(crc>>>8)^crcTable[(crc^byte)&255];
+      const local=header(30,0x04034b50),central=header(46,0x02014b50);
+      local.setUint16(4,20,true);
+      local.setUint16(6,0x0800,true);
+      local.setUint16(12,stamp,true);
+      local.setUint32(14,~crc,true);
+      local.setUint32(18,bytes.length,true);
+      local.setUint32(22,bytes.length,true);
+      local.setUint16(26,filename.length,true);
+      central.setUint16(4,20,true);
+      new Uint8Array(central.buffer,6,26).set(new Uint8Array(local.buffer,4));
+      central.setUint32(42,offset,true);
+      parts.push(local,filename,blob);
+      directory.push(central,filename);
+      count++;
+      offset+=30+filename.length+bytes.length;
+      dirSize+=46+filename.length;
+      if(offset+dirSize+22>=0xffffffff)throw Error('size');
+    }
+    function finish(){
+      const end=header(22,0x06054b50);
+      end.setUint16(8,count,true);end.setUint16(10,count,true);
+      end.setUint32(12,dirSize,true);end.setUint32(16,offset,true);
+      return new Blob([...parts,...directory,end],{type:'application/zip'});
+    }
+    return {add,finish};
+  }
+  function fileLabel(value){
+    return String(value).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} °_-]/gu,' ').replace(/\s+/g,' ').trim().slice(0,90).trim();
+  }
+  async function bundle(roster,section,days,source,alerts,records,active,notify){
+    const ids=new Set(source.students.map(s=>s.id));
+    const complete=rows=>rows.length===ids.size&&new Set(rows.map(s=>s.sid)).size===ids.size&&rows.every(s=>ids.has(s.sid));
+    if(!ids.size||ids.size!==source.students.length||roster.length!==ids.size||
+       !complete(roster.map(s=>({sid:s.id})))||(!alerts.early&&!complete(alerts.rows)))throw Error('changed');
+    const list=source.students.slice().sort((a,b)=>(a.n??Infinity)-(b.n??Infinity)||a.name.localeCompare(b.name,'es'));
+    const zip=zipWriter();
+    for(const [i,s] of list.entries()){
+      if(!active())return;
+      if(!s.id||!s.name)throw Error('changed');
+      notify(i,list.length);
+      const prefix=String(i+1).padStart(3,'0')+(s.n?' - Lista '+fileLabel(s.n):'');
+      const pdf=report(section,s.id,days,source,alerts,records);
+      await zip.add(prefix+' - '+fileLabel(s.name)+'.pdf',pdf);
+      notify(i+1,list.length);
+      // Permitir repintar el avance y cancelar antes de entregar el archivo.
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    if(active())return zip.finish();
+  }
   let modal;
   function close(){if(modal){modal.close();modal.remove();modal=null;}}
   function open(){
@@ -196,13 +266,15 @@ const TeacherReports=(()=>{
     const root=modal=document.createElement('dialog');
     root.className='rf rf-dialog';root.setAttribute('aria-label','Informes pedagógicos');
     root.innerHTML=`<div class="rf-head"><h2>Informes pedagógicos</h2><button class="btn" type="button">Cerrar ×</button></div>
-      <p>Genera un PDF de dos páginas. El informe de curso reúne resultados sin nombres. El individual incluye el nombre del alumno seleccionado. Ambos excluyen las notas docentes.</p>
+      <p>El resumen de curso no incluye nombres. Los informes individuales identifican a cada alumno. Las notas docentes quedan fuera de todos los informes.</p>
       <form><div class="rf-fields">
         <label>Curso<select name="course" required></select></label>
         <label>Informe<select name="student"></select></label>
         <label>Resultados por habilidad<select name="period"><option value="30">Últimos 30 días</option><option value="120">Últimos 120 días</option><option value="400">Este año escolar</option></select></label>
       </div>
       <p>El período comienza como mínimo el 1 de enero. Las alertas siempre comparan las dos últimas semanas completas y las intervenciones corresponden al año escolar actual.</p>
+      <div hidden data-bulk><strong></strong><p>Incluye a quienes aún no tienen respuestas. El ZIP contiene datos personales. Extrae y comparte únicamente el PDF de cada familia.</p>
+        <progress hidden aria-label="PDF preparados" style="width:100%"></progress></div>
       <p role="status" aria-live="polite"></p><button type="submit" class="btn green">Descargar PDF</button></form>
       <small>El archivo se genera en este dispositivo. Guárdalo en una carpeta privada y verifica el destinatario antes de compartirlo.</small>`;
     const form=root.querySelector('form'),status=form.querySelector('[role=status]');
@@ -211,14 +283,32 @@ const TeacherReports=(()=>{
     course.add(new Option('Elige un curso',''));
     groups.forEach(c=>course.add(new Option(c,c)));
     if(groups.includes($('f-sec').value))course.value=$('f-sec').value;
+    const notice=root.querySelector('[data-bulk]'),progress=notice.querySelector('progress');
+    const submit=form.querySelector('[type=submit]'),exit=root.querySelector('button');
+    let roster=[];
+    function describe(){
+      const batch=student.value==='zip';
+      status.textContent='';
+      progress.hidden=true;
+      notice.hidden=!batch;
+      notice.querySelector('strong').textContent=roster.length+' informes individuales en una sola descarga';
+      submit.textContent=batch?'Descargar ZIP':'Descargar PDF';
+    }
     function populate(){
       status.textContent='';
-      student.replaceChildren(new Option('Curso completo',''));
-      data.students.filter(s=>s.section===course.value).sort((a,b)=>a.name.localeCompare(b.name,'es')).forEach(s=>
-        student.add(new Option((s.n?s.n+' · ':'')+s.name,s.id)));
+      student.replaceChildren(new Option('Resumen del curso (PDF)',''));
+      roster=data.students.filter(s=>s.section===course.value).sort((a,b)=>a.name.localeCompare(b.name,'es'));
+      if(roster.length){
+        student.add(new Option('Un PDF por alumno (ZIP)','zip'));
+        const individual=document.createElement('optgroup');
+        individual.label='Alumno individual';
+        for(const s of roster)individual.append(new Option((s.n?s.n+' · ':'')+s.name,s.id));
+        student.append(individual);
+      }
+      describe();
     }
     populate();course.onchange=populate;
-    form.onchange=()=>{status.textContent='';};
+    form.onchange=describe;
     root.querySelector('button').onclick=close;
     root.oncancel=e=>{e.preventDefault();close();};
     document.body.append(root);root.showModal();
@@ -227,7 +317,9 @@ const TeacherReports=(()=>{
       e.preventDefault();
       if(!active()||form.dataset.loading)return;
       const section=course.value,who=student.value,days=Number(period.value);
+      const batch=who==='zip';
       form.dataset.loading='yes';
+      if(batch)exit.textContent='Cancelar descarga';
       const disable=v=>Array.from(form.elements).forEach(x=>x.disabled=v);
       disable(true);status.textContent='Preparando el informe…';
       try{
@@ -243,16 +335,22 @@ const TeacherReports=(()=>{
         ]);
         if(!active())return;
         if(source.section!==section||!source.year||!Array.isArray(alerts.rows)||(!alerts.early&&alerts.section!==section)||!Array.isArray(log.rows))throw Error();
-        const blob=report(section,who,days,source,alerts,log.rows);
+        const blob=batch?await bundle(roster,section,days,source,alerts,log.rows,active,(done,n)=>{
+          progress.hidden=false;progress.max=n;progress.value=done;
+          status.textContent='Preparando informes · '+done+' de '+n;
+        }):report(section,who,days,source,alerts,log.rows);
+        if(!active()||!blob)return;
         const a=document.createElement('a');
-        a.download='Informe-ingles-'+(who?'individual':'curso')+'-'+day(Date.now())+'.pdf';
+        a.download=batch?'Informes-ingles-'+fileLabel(section)+'-'+day(Date.now())+'.zip':'Informe-ingles-'+(who?'individual':'curso')+'-'+day(Date.now())+'.pdf';
         a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
-        status.textContent='Informe generado. Revisa la carpeta de descargas.';
+        status.textContent=batch?'ZIP generado con '+roster.length+' informes. Revisa la carpeta de descargas.':'Informe generado. Revisa la carpeta de descargas.';
       }catch(err){
         if(!active())return;
         if(err.message==='session'){close();expired();return;}
+        progress.hidden=true;
+        if(err.message==='changed'){status.textContent='La matrícula cambió o está incompleta. Actualiza el panel antes de descargar el curso.';return;}
         status.textContent=err.message==='roster'?'No se encontró la matrícula. Actualiza el panel.':'No se pudo completar el informe. Revisa la conexión e inténtalo de nuevo.';
-      }finally{delete form.dataset.loading;disable(false);}
+      }finally{delete form.dataset.loading;disable(false);exit.textContent='Cerrar ×';}
     };
   }
   return {open,close};
