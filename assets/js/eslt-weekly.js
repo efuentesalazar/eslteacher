@@ -7,6 +7,32 @@ const WeeklyGoals=(()=>{
   const button=(key,label,off=false)=>'<button type="button" class="btn" data-w="'+key+'" '+(off?'disabled':'')+'>'+label+'</button>';
   const options=items=>items.map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('');
   const rules='De lunes a domingo, hora de Chile. Cuenta la primera respuesta de cada pregunta por juego y semana, incluida la portada. Los refuerzos se cuentan aparte.';
+  // Solo se calculan propuestas para alumnos activos sin meta en la semana elegida.
+  function recommend(rows,section){
+    const C=window.ESLT_CURR;
+    const usable=C.perfil(rows,section).habilidades.filter(x=>x.t>=C.MIN);
+    if(!usable.length)return {reason:'Aún no hay cinco preguntas distintas en una misma habilidad.'};
+    const focus=usable.sort((a,b)=>a.ok/a.t-b.ok/b.t || b.t-a.t || a.id.localeCompare(b.id))[0];
+    if(4*focus.ok>=3*focus.t)return {reason:'Las habilidades con datos suficientes alcanzan al menos el 75 %.'};
+    // Subir al menos cinco puntos, redondeando hacia arriba a decenas hasta el umbral de logro.
+    const target=Math.min(75,Math.max(30,10*Math.ceil((100*focus.ok+5*focus.t)/(10*focus.t))));
+    const minimum=target===75?12:10;
+    const rate=(Math.floor(1000*focus.ok/focus.t)/10).toLocaleString('es-CL');
+    const detail=rows.filter(([game,k,,n])=>n>=C.MIN && C.skillOf(game,k)===focus.id)
+      .sort((a,b)=>a[2]/a[3]-b[2]/b[3] || b[3]-a[3])[0];
+    let reason=labels[focus.id]+' · '+focus.ok+' de '+focus.t+' al primer intento ('+rate+' %).';
+    if(detail){
+      const [game,k,h,n]=detail, source=window.ESLT_GAMES?.[game];
+      if(source?.skills?.[k])reason+=' Conviene repasar '+source.skills[k]+' en '+source.name.split(' · ')[0]+' ('+h+'/'+n+').';
+    }
+    return {skill:focus.id,minimum,target,reason};
+  }
+  function draftCard(d){
+    if(!d)return '';
+    if(!d.skill)return '<p>'+esc(d.reason)+'</p>';
+    return '<div class="wg-draft"><strong>Propuesta · '+labels[d.skill]+'</strong><p>'+esc(d.reason)+'</p>'+
+      '<b>'+d.minimum+' preguntas distintas · '+d.target+' % de aciertos</b></div>';
+  }
   function measure(row){
     const g=row.goal;
     if(!g)return {status:'Sin meta'};
@@ -96,32 +122,84 @@ const WeeklyGoals=(()=>{
       const states=['Sin meta','Sin iniciar','En curso','Por reforzar','Lograda'];
       get('body').innerHTML=`<div class="rf-fields">
         <label>Curso<select data-w="course"><option value="">Todos los cursos</option>${options(sections.map(x=>[x,x]))}</select></label>
-        <label>Estado<select data-w="filter"><option value="">Todos los estados</option>${options(states.map(x=>[x,x]))}</select></label>
+        <label>Estado<select data-w="filter"><option value="">Todos los estados</option>${past?'':'<option value="suggested">Con propuesta</option>'}${options(states.map(x=>[x,x]))}</select></label>
         <label>Alumno<input type="search" data-w="search" placeholder="Buscar por nombre"></label></div>
+        <div data-w="ideas" class="wg-ideas" role="status"></div>
         <p data-w="counts" aria-live="polite"></p><div data-w="editor"></div><div data-w="list"></div>`;
       const plain=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-      function draw(){
+      let request=0,ideas=new Map();
+      const status=get('ideas');
+      async function suggest(retry=false){
+        const seq=++request;
+        const course=get('course').value;
+        ideas=new Map();
+        const suggested=get('filter').querySelector('[value="suggested"]');
+        if(suggested)suggested.disabled=!course;
+        if(!course||past)get('filter').value=filter==='suggested'?'':filter;
+        draw(retry===true);
+        if(past)return;
+        if(!course){status.textContent='Selecciona un curso para ver propuestas de metas individuales.';return;}
+        const candidates=r.rows.filter(row=>row.section===course && row.active&&!row.goal);
+        if(!candidates.length){status.textContent='Todos los alumnos activos de este curso tienen meta.';return;}
+        status.textContent='Revisando primeros intentos…';
+        const current=()=>seq===request && active() && status.isConnected && root.contains(status);
+        try{
+          const result=await db('eslt_teacher_curriculum',{p_token:token,p_section:course,p_days:30,p_year:null});
+          if(!current())return;
+          if(result.error==='session'){close();expired();return;}
+          if(!result.ok||result.section!==course||!Array.isArray(result.students))throw Error();
+          const byId=new Map(result.students.map(s=>[s.id,s.rows||[]]));
+          const pending=new Map(candidates.map(x=>[x.sid,recommend(byId.get(x.sid)||[],course)]));
+          ideas=pending;
+          const count=[...ideas.values()].filter(d=>d.skill).length;
+          status.innerHTML='<b>'+count+' '+(count===1?'propuesta pendiente':'propuestas pendientes')+'</b> · Últimos 30 días del año escolar en curso. '+
+            'Solo se asignan al aprobarlas.'+
+            '<details><summary>Cómo se calculan</summary>Se elige la habilidad con menos aciertos al primer intento entre las que tienen cinco o más preguntas distintas y están bajo el 75 %. En caso de empate se prioriza la de más preguntas. El objetivo sube cinco puntos y se redondea a la decena superior, entre 30 % y 75 %. Se proponen 10 preguntas, o 12 para que el 75 % equivalga a 9 aciertos. Puedes cambiar los tres valores.</details>';
+          draw(true);
+        }catch{
+          if(!current())return;
+          if(get('filter').value==='suggested'){get('filter').value='';draw(true);}
+          suggested.disabled=true;
+          status.innerHTML='No se pudieron calcular las propuestas. Puedes asignar metas manualmente. '+button('retryIdeas','Reintentar');
+          get('retryIdeas').onclick=()=>suggest(true);
+        }
+      }
+      function draw(preserve=false){
         section=get('course').value;filter=get('filter').value;search=get('search').value;
-        get('editor').replaceChildren();
+        if(preserve!==true)get('editor').replaceChildren();
         const group=r.rows.filter(x=>!section||x.section===section);
-        const rows=group.filter(x=>(!filter||measure(x).status===filter)&&plain(x.name).includes(plain(search.trim())));
+        const rows=group.filter(x=>(filter==='suggested'?ideas.get(x.sid)?.skill:!filter||measure(x).status===filter)&&plain(x.name).includes(plain(search.trim())));
         const goals=group.filter(x=>x.goal);
         get('counts').textContent=group.length+' alumnos · '+goals.length+' con meta · '+goals.filter(x=>measure(x).pass).length+' logradas · '+rows.length+' visibles';
-        get('list').innerHTML=rows.map((x,i)=>`<div class="wg-item"><div><b>${esc(x.name)} · ${esc(x.section)}</b>${progress(x,past)}</div>
-          ${!past&&x.active?button('edit'+i,x.goal?'Editar':'Asignar'):''}</div>`).join('')||'<p>Sin alumnos para estos filtros.</p>';
-        rows.forEach((x,i)=>{const b=get('edit'+i);if(b)b.onclick=()=>edit(x);});
+        get('list').innerHTML=rows.map((x,i)=>`<div class="wg-item"><div><b>${esc(x.name)} · ${esc(x.section)}</b>${ideas.has(x.sid)?draftCard(ideas.get(x.sid)):progress(x,past)}</div>
+          <div class="wg-actions">${ideas.get(x.sid)?.skill?button('review'+i,'Revisar propuesta'):''}
+          ${!past&&x.active?button('edit'+i,x.goal?'Editar':'Asignar'):''}</div></div>`).join('')||'<p>Sin alumnos para estos filtros.</p>';
+        rows.forEach((x,i)=>{
+          const b=get('edit'+i),review=get('review'+i);
+          if(b)b.onclick=()=>edit(x);
+          if(review)review.onclick=()=>edit(x,ideas.get(x.sid));
+        });
       }
-      function edit(row){
-        const g=row.goal;
+      function edit(row,draft=null){
+        const g=row.goal,initial=g||draft;
         const panel=get('editor');
         panel.innerHTML=`<form class="wg-form"><h3>${esc(row.name)} · ${esc(row.section)}</h3>
           <p>${range(r.week)} · Incluye lo respondido desde el lunes. Cada alumno puede tener una meta por semana.</p>
+          ${draft?draftCard(draft):''}
           <div class="rf-fields"><label>Habilidad<select name="skill">${options(Object.entries(labels))}</select></label>
-          <label>Preguntas distintas (5–100)<input type="number" required name="minimum" min="5" max="100" value="${g?.minimum??10}"></label>
-          <label>Aciertos mínimos (%)<input type="number" required name="target" min="1" max="100" value="${g?.target??75}"></label></div>
-          <div class="rf-row"><button class="btn green" type="submit">Guardar meta</button>${button('cancel','Cancelar')}${g?button('remove','Retirar meta'):''}</div></form>`;
+          <label>Preguntas distintas (5–100)<input type="number" required name="minimum" min="5" max="100" value="${initial?.minimum??10}"></label>
+          <label>Aciertos mínimos (%)<input type="number" required name="target" min="1" max="100" value="${initial?.target??75}"></label></div>
+          <p data-w="preview" aria-live="polite"></p>
+          <div class="rf-row"><button class="btn green" type="submit">${draft?'Aprobar meta':'Guardar meta'}</button>${button('cancel','Cancelar')}${g?button('remove','Retirar meta'):''}</div></form>`;
         const form=panel.querySelector('form');
-        form.elements.skill.value=g?.skill||'ALL';
+        form.elements.skill.value=initial?.skill||'ALL';
+        function preview(){
+          const {skill,minimum,target}=form.elements;
+          const n=minimum.valueAsNumber,p=target.valueAsNumber;
+          get('preview').textContent=form.checkValidity()?
+            labels[skill.value]+' · Con '+n+' preguntas, se necesitan al menos '+Math.ceil(p*n/100)+' aciertos al primer intento para alcanzar el '+p+' %.':'Revisa la cantidad y el porcentaje.';
+        }
+        form.oninput=preview;preview();
         const payload={sid:row.sid,revision:g?.revision||null};
         form.onsubmit=e=>{e.preventDefault();load(r.week,'save',{...payload,...Object.fromEntries(new FormData(form))});};
         get('cancel').onclick=()=>panel.replaceChildren();
@@ -129,8 +207,9 @@ const WeeklyGoals=(()=>{
         panel.scrollIntoView({block:'nearest'});form.elements.skill.focus();
       }
       get('course').value=section;get('filter').value=filter;get('search').value=search;
-      get('course').onchange=get('filter').onchange=get('search').oninput=draw;
-      draw();
+      get('course').onchange=suggest;
+      get('filter').onchange=get('search').oninput=()=>draw();
+      suggest();
     }
     load();
   }

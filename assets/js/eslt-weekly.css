@@ -10,3 +10,10 @@
 .rf button[data-w]:disabled{opacity:.52;cursor:default}
 #weekly{margin:16px 0}
 @media print{#weekly .btn,#weekly .rf-row{display:none}}
+
+.wg-ideas:not(:empty),.wg-draft{margin:10px 0;padding:12px 15px;background:#172c44;border-radius:12px;border-left:3px solid #7ad4ff}
+.wg-ideas{font-size:14px}
+.wg-ideas summary{cursor:pointer;color:#91deff;padding:6px 0}
+.wg-actions{display:flex;flex-wrap:wrap;gap:8px}
+.wg-actions [data-w^=review]{background:#9de6ff;color:#0b2032}
+.wg-form [data-w=preview]{color:#a0efcf}
