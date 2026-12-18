@@ -443,6 +443,110 @@ const TeacherReports=(()=>{
     const suggest=find('suggest'),draft=find('draft'),use=find('use-note');
     let evidence=null,request=0;
     const pending=new Map(),generate=find('generate'),editor=find('review-text');
+    // Cada curso y período mantiene su propia cola durante la sesión del formulario.
+    const queues=new Map(),syncText=find('sync-status'),syncButton=find('sync-retry');
+    const groupKey=()=>JSON.stringify([course.value,period.value]);
+    const currentQueue=()=>queues.get(groupKey());
+    const unsaved=()=>[...queues.values()].find(q=>q.dirty.size||q.saving);
+    function syncStatus(){
+      const q=currentQueue(),other=unsaved();
+      find('sync-fields').disabled=!q?.ready||!withCover.checked||!!form.dataset.loading;
+      syncText.textContent=!q?'Selecciona un curso.':q.error||
+        (!q.ready?'Recuperando observaciones…':q.saving||q.dirty.size?'Guardando cambios…':
+        'Guardado en Supabase · '+q.section+' · '+(q.days===400?'año escolar':q.days+' días'));
+      if(other&&other!==q)syncText.textContent+=' · Cambios pendientes en '+other.section+' ('+other.days+' días).';
+      syncButton.hidden=!q?.error;
+      syncButton.textContent=q?.conflict?'Recargar versión guardada':'Reintentar';
+    }
+    async function syncCall(q,changes){
+      const result=await db('eslt_teacher_report_notes',{p_token:token,p_section:q.section,
+        p_year:Number(data.year||day(Date.now()).slice(0,4)),p_days:q.days,p_changes:changes});
+      if(!result?.ok||!Array.isArray(result.rows)||result.rows.some(row=>!row.rev))throw Error(result?.error);
+      return result.rows;
+    }
+    async function loadNotes(){
+      if(!course.value||!withCover.checked)return;
+      const q={section:course.value,days:Number(period.value),dirty:new Map(),versions:new Map()};
+      queues.set(groupKey(),q);
+      syncStatus();
+      try{
+        const rows=await syncCall(q,[]);
+        if(!active())return;
+        const key=id=>JSON.stringify([q.section,id,String(q.days)]);
+        for(const id of ['',...data.students.filter(s=>s.section===q.section).map(s=>s.id)]){
+          notes.delete(key(id));pending.delete(key(id));
+        }
+        for(const row of rows){
+          const k=key(row.sid||'');
+          if(row.final_text)notes.set(k,row.final_text);
+          if(row.draft!=null)pending.set(k,row.draft);
+          q.versions.set(k,row.rev);
+        }
+        q.ready=true;
+        if(q===currentQueue()&&withCover.checked)selectNote();
+      }catch{
+        q.error='No se recuperaron las observaciones. Reintenta antes de editar.';
+      }finally{if(active())syncStatus();}
+    }
+    function changed(k){
+      const q=currentQueue();
+      if(!q?.ready)return;
+      q.dirty.set(k,{sid:JSON.parse(k)[1]||null,final_text:notes.get(k)||'',draft:pending.get(k)??null});
+      clearTimeout(q.timer);
+      if(!q.error)q.timer=setTimeout(()=>flush(q),650);
+      syncStatus();
+    }
+    function flush(q){
+      if(q.saving)return q.job;
+      if(!q.dirty.size||q.error||!active())return;
+      q.job=writeBatch(q);
+      return q.job;
+    }
+    async function writeBatch(q){
+      const batch=new Map(q.dirty);
+      q.saving=true;syncStatus();
+      try{
+        const rows=await syncCall(q,Array.from(batch,([k,row])=>({...row,rev:q.versions.get(k)||null})));
+        const revisions=new Map(rows.map(r=>[r.sid,r.rev]));
+        if([...batch.values()].some(row=>!revisions.has(row.sid)))throw Error();
+        for(const [k,row] of batch){
+          q.versions.set(k,revisions.get(row.sid));
+          if(q.dirty.get(k)===row)q.dirty.delete(k);
+        }
+      }catch(err){
+        q.conflict=err.message==='conflict';
+        q.error=q.conflict?'Hay otra versión en el servidor. Copia los cambios pendientes antes de recargar.':
+          'Cambios sin guardar. Comprueba tu conexión y la sesión docente.';
+      }finally{
+        q.saving=false;
+        if(active()){
+          syncStatus();
+          if(!q.error&&q.dirty.size)await flush(q);
+        }
+      }
+    }
+    syncButton.onclick=()=>{
+      const q=currentQueue();
+      if(!q||q.saving)return;
+      if(!q.error)return;
+      if(!q.ready)return loadNotes();
+      if(q.conflict){
+        if(confirm('¿Descartar los cambios sin guardar de este curso y período y recuperar la versión del servidor?'))loadNotes();
+      }else{q.error='';flush(q);}
+    };
+    function beforeLeave(e){
+      if(!unsaved())return;
+      e.preventDefault();e.returnValue='';
+    }
+    window.addEventListener('beforeunload',beforeLeave);
+    form.closest('dialog').addEventListener('close',()=>{
+      window.removeEventListener('beforeunload',beforeLeave);
+      for(const q of queues.values())clearTimeout(q.timer);
+    },{once:true});
+    async function finish(){
+      await Promise.all([...queues.values()].map(flush));
+      return !unsaved()||confirm('Hay observaciones sin guardar. ¿Cerrar y perder los cambios pendientes?');
+    }
     const recipients=()=>Array.from(recipient.options);
     function review(){
       const list=recipients();
@@ -470,10 +574,11 @@ const TeacherReports=(()=>{
     }
     editor.oninput=()=>{
       pending.set(selectedKey,editor.value);
+      changed(selectedKey);
       find('approve').disabled=!editor.value.trim();
     };
     find('next-note').onclick=nextPending;
-    find('discard').onclick=()=>{pending.delete(selectedKey);nextPending();};
+    find('discard').onclick=()=>{pending.delete(selectedKey);changed(selectedKey);nextPending();};
     find('approve').onclick=()=>{
       if(!editor.value.trim()||!pending.has(selectedKey))return;
       if(remarks.value.trim()&&!confirm('¿Reemplazar la observación escrita por el borrador revisado?'))return;
@@ -497,6 +602,7 @@ const TeacherReports=(()=>{
     }
     remarks.oninput=()=>{
       notes.set(selectedKey,remarks.value);count();
+      changed(selectedKey);
       if(student.value==='zip')review();
     };
     recipient.onchange=selectNote;
@@ -529,7 +635,7 @@ const TeacherReports=(()=>{
             if(!pending.has(key)&&!notes.get(key)?.trim())
               fresh.push([key,observation([byId.get(opt.value)],section,days)]);
           }
-          for(const [key,value] of fresh)pending.set(key,value);
+          for(const [key,value] of fresh){pending.set(key,value);changed(key);}
           review();
           draft.textContent='';
           if(pending.has(selectedKey))editor.focus();
@@ -570,7 +676,7 @@ const TeacherReports=(()=>{
     }
     function resetFields(){
       clear(signature);clear(logo);school.value=teacher.value='';
-      notes.clear();pending.clear();selectNote();
+      selectNote();
     }
     function refreshOptions(rows){
       chooser.replaceChildren(new Option('Sin perfil · Completar a mano',''));
@@ -586,8 +692,8 @@ const TeacherReports=(()=>{
       if(!active()||loading||form.dataset.loading)return;
       const selected=chooser.value;
       chooser.value=current?.id||'';
-      if(action==='get'&&(school.value||teacher.value||images.size||signed||notes.size||pending.size)&&
-        !confirm('¿Cambiar de perfil? Se reemplazarán los campos de portada y se borrarán la firma y las observaciones de este formulario.'))return;
+      if(action==='get'&&(school.value||teacher.value||images.size||signed)&&
+        !confirm('¿Cambiar de perfil? Se reemplazarán los campos de portada y se borrará la firma. Las observaciones se conservan.'))return;
       if(action==='get'&&!selected){
         current=null;conflict=false;resetFields();controls();message.textContent='Portada manual.';return;
       }
@@ -675,6 +781,8 @@ const TeacherReports=(()=>{
       for(const elem of find('cover').querySelectorAll('input,textarea,select,button'))elem.disabled=!enabled;
       school.required=teacher.required=enabled;
       controls();
+      if(enabled&&course.value&&!currentQueue())loadNotes();
+      syncStatus();
       if(enabled&&!requested){requested=true;profileRequest('list');}
       if(!enabled){request++;return;}
       find('note-picker').hidden=!batch;
@@ -688,6 +796,7 @@ const TeacherReports=(()=>{
     update();
     async function read(){
       if(!withCover.checked)return null;
+      if(!currentQueue()?.ready)throw Error('sync');
       if(!school.value.trim()||!teacher.value.trim())throw Error('fields');
       const [l,s]=await Promise.all([images.get(logo),images.get(signature)]);
       if((images.has(logo)&&!l)||(images.has(signature)&&!s))throw Error('image');
@@ -698,7 +807,7 @@ const TeacherReports=(()=>{
       const left=recipients().filter(o=>pending.has(noteKey(o.value))).length;
       return !withCover.checked||!left||confirm('Borradores pendientes de revisión ('+left+'). ¿Descargar el ZIP sin incluir esos borradores?');
     }
-    return {update,read,confirmBatch};
+    return {update,read,confirmBatch,finish};
   }
   let modal;
   function close(){if(modal){modal.close();modal.remove();modal=null;}}
@@ -752,9 +861,12 @@ const TeacherReports=(()=>{
           <p>Se guardan el colegio, el docente y el logo hasta eliminar el perfil. Quienes accedan a este panel docente podrán consultarlo y editarlo.</p>
           <button type="button" class="btn" data-profile-save>Guardar perfil</button>
         </div>
+        <p data-sync-status aria-live="polite"></p>
+        <button type="button" class="btn" data-sync-retry hidden>Reintentar</button>
+        <fieldset data-sync-fields style="border:0;margin:0;padding:0;min-width:0">
         <div data-note-picker hidden>
           <button type="button" class="btn" data-generate>Generar borradores del curso</button>
-          <p>Se conservan los textos existentes. Los borradores pendientes quedan fuera del ZIP y se pierden al cerrar.</p>
+          <p>Se conservan los textos existentes. Los borradores pendientes quedan fuera del ZIP.</p>
           <strong data-review-count aria-live="polite"></strong>
           <label>Observaciones para<select name="recipient"></select></label>
           <span data-next-note hidden><button type="button" class="btn">Siguiente pendiente</button></span>
@@ -766,7 +878,7 @@ const TeacherReports=(()=>{
         </div>
         <div style="border-left:3px solid #00756f;padding:6px 12px;margin:12px 0">
           <button type="button" class="btn" data-suggest>Sugerir observación</button>
-          <small style="display:block;margin-top:6px">Se usan los primeros intentos del período elegido. Cada período conserva su propio texto mientras este formulario siga abierto.</small>
+          <small style="display:block;margin-top:6px">Se usan los primeros intentos del período elegido. Cada período conserva su propio texto.</small>
           <p data-draft aria-live="polite"></p>
           <span data-use-note hidden><button class="btn" type="button">Usar y editar</button></span>
         </div>
@@ -775,7 +887,8 @@ const TeacherReports=(()=>{
         </label>
         <small data-length></small>
 
-        <p>Las observaciones se imprimen en la portada del destinatario elegido. La firma, las observaciones y los cambios sin guardar se eliminan al cerrar este formulario.</p>
+        </fieldset>
+        <p>Los borradores y textos de portada se guardan por curso y período. Espera la confirmación antes de cambiar de dispositivo. La firma se elimina al cerrar.</p>
       </div>
       <div hidden data-bulk><strong></strong><p>Incluye a quienes aún no tienen respuestas. El ZIP contiene datos personales. Extrae y comparte únicamente el PDF de cada familia.</p>
         <progress hidden aria-label="PDF preparados" style="width:100%"></progress></div>
@@ -818,8 +931,8 @@ const TeacherReports=(()=>{
     form.onchange=e=>{
       if(!form.dataset.loading && [student,form.elements.withCover,period].includes(e.target))describe();
     };
-    root.querySelector('button').onclick=close;
-    root.oncancel=e=>{e.preventDefault();close();};
+    exit.onclick=async()=>{if(await institution.finish()&&modal===root)close();};
+    root.oncancel=e=>{e.preventDefault();exit.click();};
     document.body.append(root);root.showModal();
     const active=()=>modal===root&&root.isConnected&&ss.get('eslt_teacher')===token;
     form.onsubmit=async e=>{
@@ -879,6 +992,7 @@ const TeacherReports=(()=>{
         progress.hidden=true;
         if(err.message==='notes'){status.textContent='Reduce las observaciones de '+err.person+' a nueve líneas impresas.';return;}
         if(err.message==='fields'){status.textContent='Escribe el colegio y el nombre docente.';return;}
+        if(err.message==='sync'){status.textContent='Espera a que se recuperen las observaciones antes de generar el informe.';return;}
         if(err.message==='image'){status.textContent='Revisa el logo y la firma. Usa PNG o JPG de hasta 5 MB.';return;}
         if(err.message==='changed'){status.textContent='La matrícula cambió o está incompleta. Actualiza el panel antes de descargar el curso.';return;}
         status.textContent=err.message==='roster'?'No se encontró la matrícula. Actualiza el panel.':'No se pudo completar el informe. Revisa la conexión e inténtalo de nuevo.';
