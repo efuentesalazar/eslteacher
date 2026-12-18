@@ -442,6 +442,44 @@ const TeacherReports=(()=>{
     const noteKey=id=>JSON.stringify([course.value,id,period.value]);
     const suggest=find('suggest'),draft=find('draft'),use=find('use-note');
     let evidence=null,request=0;
+    const pending=new Map(),generate=find('generate'),editor=find('review-text');
+    const recipients=()=>Array.from(recipient.options);
+    function review(){
+      const list=recipients();
+      let ready=0,left=0;
+      for(const opt of list){
+        const key=noteKey(opt.value);
+        const hasNote=!!notes.get(key)?.trim(),waiting=pending.has(key);
+        if(hasNote)ready++;
+        if(waiting)left++;
+        opt.dataset.label??=opt.text;
+        opt.text=opt.dataset.label+(waiting?' · Pendiente':hasNote?' · Con texto':'');
+      }
+      find('review-count').textContent=ready+' de '+list.length+' con observación · '+left+' pendientes de revisión';
+      const show=student.value==='zip'&&pending.has(selectedKey);
+      find('review').hidden=!show;
+      find('next-note').hidden=!left;
+      editor.value=show?pending.get(selectedKey):'';
+      find('approve').disabled=!editor.value.trim();
+    }
+    function nextPending(){
+      const list=recipients(),start=recipient.selectedIndex+1;
+      const next=[...list.slice(start),...list.slice(0,start)].find(o=>pending.has(noteKey(o.value)));
+      if(next){recipient.value=next.value;selectNote();editor.focus();}
+      else{review();recipient.focus();}
+    }
+    editor.oninput=()=>{
+      pending.set(selectedKey,editor.value);
+      find('approve').disabled=!editor.value.trim();
+    };
+    find('next-note').onclick=nextPending;
+    find('discard').onclick=()=>{pending.delete(selectedKey);nextPending();};
+    find('approve').onclick=()=>{
+      if(!editor.value.trim()||!pending.has(selectedKey))return;
+      if(remarks.value.trim()&&!confirm('¿Reemplazar la observación escrita por el borrador revisado?'))return;
+      remarks.value=editor.value.trim();
+      pending.delete(selectedKey);remarks.oninput();nextPending();
+    };
     function selectNote(){
       const batch=student.value==='zip';
       const id=batch?recipient.value:student.value;
@@ -452,18 +490,23 @@ const TeacherReports=(()=>{
       suggest.disabled=!course.value;
       remarks.value=notes.get(selectedKey)||'';
       remarks.disabled=!course.value;
+      generate.disabled=!course.value;
+      if(batch)review();
       find('note-label').textContent=id?'Observaciones individuales':'Observaciones generales del curso';
       count();
     }
     remarks.oninput=()=>{
       notes.set(selectedKey,remarks.value);count();
+      if(student.value==='zip')review();
     };
     recipient.onchange=selectNote;
-    suggest.onclick=async()=>{
+    suggest.onclick=()=>prepareNotes(false);
+    generate.onclick=()=>prepareNotes(true);
+    async function prepareNotes(all){
       const stamp=++request,section=course.value,days=Number(period.value);
       const id=student.value==='zip'?recipient.value:student.value;
       if(!section||(student.value==='zip'&&!id))return;
-      suggest.disabled=true;use.hidden=true;
+      suggest.disabled=generate.disabled=true;use.hidden=true;
       draft.textContent='Revisando los primeros intentos…';
       try{
         if(evidence?.section!==section||evidence.days!==days){
@@ -473,6 +516,27 @@ const TeacherReports=(()=>{
           if(!res.ok||res.section!==section||!Array.isArray(res.students))throw Error();
           evidence={section,days,students:res.students};
         }
+        if(all){
+          const list=recipients(),byId=new Map(evidence.students.map(s=>[s.id,s]));
+          if(byId.size!==list.length||evidence.students.length!==list.length||list.some(o=>!byId.has(o.value))){
+            evidence=null;
+            draft.textContent='La matrícula cambió. Actualiza el panel antes de generar los borradores.';
+            return;
+          }
+          const fresh=[];
+          for(const opt of list){
+            const key=noteKey(opt.value);
+            if(!pending.has(key)&&!notes.get(key)?.trim())
+              fresh.push([key,observation([byId.get(opt.value)],section,days)]);
+          }
+          for(const [key,value] of fresh)pending.set(key,value);
+          review();
+          draft.textContent='';
+          if(pending.has(selectedKey))editor.focus();
+          else if(list.some(o=>pending.has(noteKey(o.value))))nextPending();
+          else draft.textContent='Todo el curso tiene observaciones. Se conservaron los textos existentes.';
+          return;
+        }
         const group=evidence.students.filter(s=>!id||s.id===id);
         if(!group.length)throw Error();
         draft.textContent=observation(group,section,days);
@@ -480,9 +544,9 @@ const TeacherReports=(()=>{
       }catch{
         if(active()&&stamp===request)draft.textContent='No se pudo preparar la sugerencia. Puedes escribir tu observación o volver a intentarlo.';
       }finally{
-        if(active()&&stamp===request)suggest.disabled=false;
+        if(active()&&stamp===request)suggest.disabled=generate.disabled=false;
       }
-    };
+    }
     use.onclick=()=>{
       if(!draft.textContent||use.hidden)return;
       if(remarks.value.trim()&&!confirm('¿Reemplazar la observación escrita por esta sugerencia?'))return;
@@ -506,7 +570,7 @@ const TeacherReports=(()=>{
     }
     function resetFields(){
       clear(signature);clear(logo);school.value=teacher.value='';
-      notes.clear();selectNote();
+      notes.clear();pending.clear();selectNote();
     }
     function refreshOptions(rows){
       chooser.replaceChildren(new Option('Sin perfil · Completar a mano',''));
@@ -522,7 +586,7 @@ const TeacherReports=(()=>{
       if(!active()||loading||form.dataset.loading)return;
       const selected=chooser.value;
       chooser.value=current?.id||'';
-      if(action==='get'&&(school.value||teacher.value||images.size||signed||notes.size)&&
+      if(action==='get'&&(school.value||teacher.value||images.size||signed||notes.size||pending.size)&&
         !confirm('¿Cambiar de perfil? Se reemplazarán los campos de portada y se borrarán la firma y las observaciones de este formulario.'))return;
       if(action==='get'&&!selected){
         current=null;conflict=false;resetFields();controls();message.textContent='Portada manual.';return;
@@ -612,7 +676,7 @@ const TeacherReports=(()=>{
       school.required=teacher.required=enabled;
       controls();
       if(enabled&&!requested){requested=true;profileRequest('list');}
-      if(!enabled)return;
+      if(!enabled){request++;return;}
       find('note-picker').hidden=!batch;
       if(batch){
         const previous=recipient.value;
@@ -630,7 +694,11 @@ const TeacherReports=(()=>{
       return {school:school.value.trim(),teacher:teacher.value.trim(),term:form.elements.term.value,
         logo:encode(l),signature:encode(signed?sign:s),note:id=>(notes.get(noteKey(id))||'').trim()};
     }
-    return {update,read};
+    function confirmBatch(){
+      const left=recipients().filter(o=>pending.has(noteKey(o.value))).length;
+      return !withCover.checked||!left||confirm('Borradores pendientes de revisión ('+left+'). ¿Descargar el ZIP sin incluir esos borradores?');
+    }
+    return {update,read,confirmBatch};
   }
   let modal;
   function close(){if(modal){modal.close();modal.remove();modal=null;}}
@@ -684,7 +752,18 @@ const TeacherReports=(()=>{
           <p>Se guardan el colegio, el docente y el logo hasta eliminar el perfil. Quienes accedan a este panel docente podrán consultarlo y editarlo.</p>
           <button type="button" class="btn" data-profile-save>Guardar perfil</button>
         </div>
-        <div data-note-picker hidden><label>Observaciones para<select name="recipient"></select></label></div>
+        <div data-note-picker hidden>
+          <button type="button" class="btn" data-generate>Generar borradores del curso</button>
+          <p>Se conservan los textos existentes. Los borradores pendientes quedan fuera del ZIP y se pierden al cerrar.</p>
+          <strong data-review-count aria-live="polite"></strong>
+          <label>Observaciones para<select name="recipient"></select></label>
+          <span data-next-note hidden><button type="button" class="btn">Siguiente pendiente</button></span>
+          <div data-review hidden>
+            <label>Borrador para revisar<textarea data-review-text rows="5" maxlength="400" autocomplete="off"></textarea></label>
+            <button type="button" class="btn green" data-approve>Aprobar y continuar</button>
+            <button type="button" class="btn" data-discard>Descartar borrador</button>
+          </div>
+        </div>
         <div style="border-left:3px solid #00756f;padding:6px 12px;margin:12px 0">
           <button type="button" class="btn" data-suggest>Sugerir observación</button>
           <small style="display:block;margin-top:6px">Se usan los primeros intentos del período elegido. Cada período conserva su propio texto mientras este formulario siga abierto.</small>
@@ -748,6 +827,7 @@ const TeacherReports=(()=>{
       if(!active()||form.dataset.loading)return;
       const section=course.value,who=student.value,days=Number(period.value);
       const batch=who==='zip',preview=e.submitter===form.querySelector('[data-proof]');
+      if(batch&&!preview&&!institution.confirmBatch())return;
       form.dataset.loading='yes';
       if(batch&&!preview)exit.textContent='Cancelar descarga';
       const disable=v=>Array.from(form.elements).forEach(x=>x.disabled=v);
