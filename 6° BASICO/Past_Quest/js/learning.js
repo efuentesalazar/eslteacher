@@ -21,8 +21,9 @@ export function setup(save, commit) {
    const topic=q._topic || opts.topic || 'mix';
    const id=JSON.stringify([topic,q.q || q.words,q.chapter]);
    const row=data.rows[id] ??= {skill,topic,tries:0};
-   const phase=opts.review ? 'review' : row.tries ? 'retry' : 'first';
-   row.tries++;
+   // A practice session does not use up the first attempt in the story.
+   const phase=opts.review ? 'review' : (row.first || row.draft || row.retry) ? 'retry' : 'first';
+   if(!opts.review) row.tries++;
    if(ok===null){
      // Unrecognised free writing is evidence for review, never an automatic failure.
      if(phase==='first') row.draft=help?'supported':'independent';
@@ -83,7 +84,7 @@ export function report(save) {
  return `<section class="certificate"><h2>${save.read[6]?'🏆 Past Quest · Certificate':'Memory journal'} · ${esc(save.name)}</h2>
  <p>First attempts · — = no evidence yet. Help includes transcripts, glossary and hints.</p>
  ${table(groups,'first')}
- ${drafts.length?'<p>Writing · '+drafts.length+' ungraded first drafts ('+drafts.filter(r=>r.draft==='supported').length+' with help). See retries for revisions.</p>':''}
+ ${drafts.length?'<p>Writing · '+drafts.length+' ungraded first drafts ('+drafts.filter(r=>r.draft==='supported').length+' with help). Corrections appear under Retries and do not change your first-attempt score.</p>':''}
  ${score(weak[1],'first')[3]<1?'<p>Practise next · '+weak[0]+'</p>':''}
  <details><summary>Topics · first attempts</summary>${table(topics,'first')}</details>
  <details><summary>Retries</summary>${table(groups,'retry')}</details>
