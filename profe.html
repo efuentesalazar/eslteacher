@@ -547,6 +547,47 @@ async function openFicha(id, schoolYear){
     renderFicha(r, days);
   } catch(err){ if(seq!==openFicha.seq)return; $("ficha-body").innerHTML = `<div class="box empty">No se pudo cargar la ficha. Revisa tu internet. <button class="btn ghost sm" type="button" onclick="closeFicha()">Cerrar</button></div>`; }
 }
+function setupNoteHistory(studentId){
+  const panel=$("note-history"),body=$("note-history-body");
+  const token=ss.get("eslt_teacher");
+  let busy=false;
+  const load=async()=>{
+    if(busy||!token||!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+    busy=true;
+    body.textContent="Buscando observaciones…";
+    try{
+      const result=await db("eslt_teacher_note_history",{p_token:token,p_student:studentId});
+      if(!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+      if(result.error==="session"){closeFicha();expired();return;}
+      if(!result.ok||!Array.isArray(result.rows))throw Error();
+      body.replaceChildren();
+      if(!result.rows.length)body.textContent="Aún no hay observaciones de portada para este alumno en estos dos años.";
+      let year;
+      for(const row of result.rows){
+        if(row.year!==year){
+          year=row.year;
+          const title=document.createElement("h3");
+          title.textContent="Año escolar "+year;
+          body.append(title);
+        }
+        const entry=document.createElement("article"),meta=document.createElement("strong"),note=document.createElement("p");
+        entry.style.cssText="border-left:3px solid #28bda0;padding:4px 12px;margin:12px 0;overflow-wrap:anywhere";
+        const date=new Date(row.updated).toLocaleDateString("es-CL",{timeZone:"America/Santiago"});
+        meta.textContent=row.section+" · "+(row.days===400?"Año completo":"Últimos "+row.days+" días")+" · "+date;
+        note.style.cssText="white-space:pre-wrap;margin:6px 0";
+        note.textContent=row.text;
+        entry.append(meta,note);body.append(entry);
+      }
+    }catch{
+      if(!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+      body.textContent="No se pudo consultar el historial. ";
+      const retry=document.createElement("button");
+      retry.className="btn ghost sm";retry.type="button";retry.textContent="Reintentar";
+      retry.onclick=load;body.append(retry);
+    }finally{busy=false;}
+  };
+  panel.ontoggle=()=>{if(panel.open&&!body.childElementCount)load();};
+}
 function renderFicha(r, days){
   const s = r.student, games = r.games || [], daily = (r.daily || []).slice(-30), wrong = r.wrong || [];
   const last = ((data && data.students.find(x => x.id === s.id)) || {}).last;
@@ -571,6 +612,11 @@ function renderFicha(r, days){
       <div class="card"><b>${mins}<span style="font-size:16px;color:var(--mut)"> min</span></b><span>Respondiendo preguntas (solo juegos que miden el tiempo)</span></div>
     </div>
     ${games.length ? '<div><label>Juego para analizar <select style="max-width:100%" id="student-game"></select></label><div id="student-progress"></div></div>' : ''}
+    <details class="box noprint" id="note-history">
+      <summary style="cursor:pointer;font-weight:700">Historial de observaciones</summary>
+      <p class="sub">Último texto de portada por curso y período del año actual y el anterior. La fecha indica la última actualización del registro. Los borradores pendientes quedan fuera.</p>
+      <div id="note-history-body" aria-live="polite"></div>
+    </details>
     <div class="box"><h2>Resumen</h2>
       ${!total ? `<p class="sub" style="margin:0">Aún no hay respuestas de este alumno en el período. Recuerda que solo se guardan cuando juega <b>con su sesión iniciada</b>.</p>`
         : `<p class="sub">Habilidades con al menos 5 preguntas respondidas, medidas al primer intento.</p>
@@ -593,6 +639,7 @@ function renderFicha(r, days){
       <div class="table"><table><thead><tr><th>Fecha</th><th>Juego</th><th>Pregunta</th><th>Respondió</th><th>Correcta</th></tr></thead><tbody>
       ${wrong.map(w => `<tr><td>${fmtDate(w.at)}</td><td style="white-space:normal;min-width:120px">${esc(gshort(w.game))}<br><span class="skill">${esc(sname(w.game, w.skill))}</span></td>
         <td class="q">${esc(w.question)}</td><td class="wrapcell">${esc(w.chosen || "—")}</td><td class="wrapcell" style="color:inherit">${esc(w.right_answer || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
+  setupNoteHistory(s.id);
   if(games.length) {
     const select=$("student-game");
     for(const x of games) select.add(new Option(gname(x.game),x.game));
