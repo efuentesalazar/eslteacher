@@ -4,7 +4,7 @@
    ===================================================================== */
 /* Capturas de los juegos: assets/games/<shot>.webp (800x450). Para un juego nuevo, agrega su captura ahí. */
 
-/* Cursos del colegio (para ingresar con RUT). "course" conecta cada curso con sus juegos. */
+/* Cursos del colegio (para ingresar con código). "course" conecta cada curso con sus juegos. */
 const SECTIONS = [
   { id:"5°A", course:"5basico" }, { id:"5°B", course:"5basico" },
   { id:"6°A", course:"6basico" }, { id:"6°B", course:"6basico" },

@@ -13,17 +13,7 @@ async function db(fn, args){
   return r.json();
 }
 const getSession = () => store.get("session", null);
-// RUT chileno: valida el dígito verificador (módulo 11) antes de enviarlo
-function rutOk(rut){
-  const s = String(rut).toUpperCase().replace(/[^0-9K]/g, "");
-  if (s.length < 8 || s.length > 10) return false;
-  const body = s.slice(0, -1), dv = s.slice(-1);
-  if (!/^\d+$/.test(body)) return false;
-  let sum = 0, m = 2;
-  for (let i = body.length - 1; i >= 0; i--){ sum += +body[i] * m; m = m === 7 ? 2 : m + 1; }
-  const r = 11 - (sum % 11), exp = r === 11 ? "0" : r === 10 ? "K" : String(r);
-  return dv === exp;
-}
+function codeOk(code){ return /^[1-9][0-9]{4}$/.test(code); }
 function renderLogin(){
   const s = getSession();
   $("login").classList.toggle("hidden", !!s);
@@ -33,17 +23,17 @@ function renderLogin(){
     $("who-av").textContent = pickAv;
   }
   $("p-report-note").textContent = s ? "“Enviar reporte al profe” manda tu progreso directo a tu profesor."
-                                     : "Para enviar tu reporte, primero ingresa con tu RUT y clave.";
+                                     : "Para enviar tu reporte, primero ingresa con tu código y clave.";
 }
 $("login").addEventListener("submit", async e => {
   e.preventDefault();
-  const rut = $("l-rut").value.trim(), pin = $("l-pin").value.trim(), msg = $("l-msg");
+  const code = $("l-rut").value.trim(), pin = $("l-pin").value.trim(), msg = $("l-msg");
 
-  if (!rutOk(rut)){ msg.textContent = "Revisa tu RUT. Escríbelo con guion, ej: 12345678-9"; shake($("l-rut")); return; }
+  if (!codeOk(code)){ msg.textContent = "Escribe las cinco cifras de tu código."; shake($("l-rut")); return; }
   if (!/^\d{4}$/.test(pin)){ msg.textContent = "La clave tiene 4 números."; shake($("l-pin")); return; }
   $("l-go").disabled = true; msg.textContent = "Entrando…";
   try {
-    const r = await db("eslt_login_rut", { p_rut: rut, p_pin: pin });
+    const r = await db("eslt_login_rut", { p_rut: code, p_pin: pin });
     if (r.ok){
       // Si el progreso de este dispositivo es de OTRO alumno, no se mezcla
       const owner = store.get("owner", null);
@@ -61,7 +51,7 @@ $("login").addEventListener("submit", async e => {
       sfx("wrong"); shake($("login"));
       msg.textContent = r.error === "locked_day" ? "Demasiados intentos hoy. Pídele a tu profe que te desbloquee o te dé una clave nueva."
                       : r.error === "locked" ? "Demasiados intentos. Espera 15 minutos o pide ayuda a tu profe."
-                                             : "RUT o clave incorrectos. Revisa e inténtalo otra vez.";
+                                             : "Código o clave incorrectos. Revisa e inténtalo otra vez.";
     }
   } catch (err){
     msg.textContent = "No se pudo conectar. Revisa tu internet e inténtalo otra vez.";
@@ -121,7 +111,7 @@ $("p-save").addEventListener("click", () => {
 // Envía el reporte a la base de datos del profe
 $("p-report").addEventListener("click", async () => {
   const sess = getSession();
-  if (!sess){ toast("🔑 Primero ingresa con tu RUT y clave (arriba)."); shake($("login")); $("l-rut").focus(); return; }
+  if (!sess){ toast("🔑 Primero ingresa con tu código y clave (arriba)."); shake($("login")); $("l-rut").focus(); return; }
   const report = reportSummary();
   const b = $("p-report"); b.disabled = true; const label = b.textContent; b.textContent = "Enviando…";
   try {
@@ -129,7 +119,7 @@ $("p-report").addEventListener("click", async () => {
     if (r.ok){ sfx("badge"); confetti(140); toast("📤 ¡Reporte enviado! Tu profe ya puede verlo."); }
     else if (r.error === "session"){
       store.set("session", null); renderLogin(); renderMe();
-      toast("🔑 Tu sesión expiró. Ingresa otra vez con tu RUT y clave.");
+      toast("🔑 Tu sesión expiró. Ingresa otra vez con tu código y clave.");
     }
     else if (r.error === "wait") toast("⏳ Ya enviaste un reporte hace un momento. Espera unos segundos.");
     else toast("No se pudo enviar el reporte. Inténtalo otra vez.");
@@ -322,7 +312,7 @@ function scheduleSync(delay = 4000){
 }
 function endSession(){
   store.set("session", null); renderLogin(); renderMe();
-  toast("🔑 Tu sesión expiró. Ingresa otra vez con tu RUT y clave para seguir guardando en la nube.");
+  toast("🔑 Tu sesión expiró. Ingresa otra vez con tu código y clave para seguir guardando en la nube.");
 }
 // Envía el progreso a la nube. Devuelve true si quedó guardado.
 async function pushProgress(final = false){

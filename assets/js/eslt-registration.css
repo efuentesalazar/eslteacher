@@ -10,3 +10,20 @@
 .enroll [data-retire]{color:#ffbfc4}
 .enroll[aria-busy=true] form{pointer-events:none;opacity:.65}
 @media(max-width:720px){.en-grid{grid-template-columns:1fr}.enroll [data-results]{max-height:180px}}
+
+.code-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.code-tools h2{margin:0 auto 0 0}
+.code-tools label{flex-basis:60%;flex-grow:1}
+.code-tools button:disabled{opacity:.5;cursor:default}
+.code-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:10px}
+.code-cards article{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border:1px dashed currentColor;padding:12px;overflow-wrap:anywhere}
+.code-cards strong{margin:6px 0;font-size:16px}
+.code-cards span,.code-cards small{font-size:13px}
+.code-cards b{font:700 26px monospace;letter-spacing:.14em}
+#course-print{display:none}
+@media print{
+  body:has(> #course-print),html:has(#course-print){display:block!important;background:white!important;height:auto!important;overflow:visible!important;margin:0!important;padding:0!important}
+  body:has(> #course-print)>:not(#course-print),dialog::backdrop{display:none!important}
+  body>#course-print{display:grid!important;grid-template-columns:1fr 1fr;gap:0;color:black;background:white;font:12px/1.2 Arial,sans-serif}
+  #course-print article{break-inside:avoid;box-sizing:border-box;min-height:47mm;padding:3mm}
+}

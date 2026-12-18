@@ -1,5 +1,5 @@
 // Registro de respuestas para el Panel del profe (eslteacher.cl/profe.html → pestaña "Análisis").
-// Usa la sesión que el alumno abrió en eslteacher.cl (RUT + clave). Si no hay sesión, no guarda nada.
+// Usa la sesión que el alumno abrió en eslteacher.cl (código + clave). Si no hay sesión, no guarda nada.
 // Para usarlo en otro juego: import { logAnswer, student } from '/assets/js/eslt-track.js'
 // y llama logAnswer(...) cada vez que el alumno responde.
 // Las respuestas esperan en el dispositivo y se envían en grupos (también si se cortó internet).
@@ -96,35 +96,25 @@ function sessionLost(tok) {
 }
 
 async function leave(s) {
-  if (!confirm(`¿Salir de la sesión de ${s.first_name || s.name}?\nDespués entra con tu propio RUT y clave en eslteacher.cl.`)) return;
+  if (!confirm(`¿Salir de la sesión de ${s.first_name || s.name}?\nDespués entra con tu propio código y clave en eslteacher.cl.`)) return;
   for (let i = 0; i < 6 && queue.some(x => x.tok === s.token); i++) await flush();   // primero se envía lo pendiente
   try { await rpc('eslt_logout', { p_token: s.token }); } catch (e) { }
   try { localStorage.removeItem(SKEY); } catch (e) { }
   location.href = '/';
 }
 
-/* ---------- Ingreso dentro del juego (mismo RUT + clave que en eslteacher.cl) ---------- */
+/* ---------- Ingreso dentro del juego (mismo código + clave que en eslteacher.cl) ---------- */
 
 const PROGRESS_KEYS = ['xp', 'stats', 'hard', 'badges', 'wpDone', 'daysDone', 'best', 'attempts', 'profile'];
 const ls = { get(k) { try { return JSON.parse(localStorage.getItem('eslt_' + k)); } catch (e) { return null; } },
              set(k, v) { try { localStorage.setItem('eslt_' + k, JSON.stringify(v)); } catch (e) { } } };
-// RUT chileno: valida el dígito verificador antes de enviarlo
-function rutOk(rut) {
-  const s = String(rut).toUpperCase().replace(/[^0-9K]/g, '');
-  if (s.length < 8 || s.length > 10) return false;
-  const body = s.slice(0, -1), dv = s.slice(-1);
-  if (!/^\d+$/.test(body)) return false;
-  let sum = 0, m = 2;
-  for (let i = body.length - 1; i >= 0; i--) { sum += +body[i] * m; m = m === 7 ? 2 : m + 1; }
-  const r = 11 - (sum % 11);
-  return dv === (r === 11 ? '0' : r === 10 ? 'K' : String(r));
-}
+function codeOk(code){ return /^[1-9][0-9]{4}$/.test(code); }
 
 /** Abre el formulario de ingreso sobre el juego. Al entrar, el juego se recarga con la sesión. */
 export function openLogin() {
   if (document.getElementById('eslt-login') || !document.body) return;
   const ov = document.createElement('div');
-  ov.id = 'eslt-login'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Entrar con tu RUT');
+  ov.id = 'eslt-login'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Entrar con tu código');
   ov.style.cssText = 'position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:16px;background:rgba(5,5,15,.78);overflow:auto;font:500 15px/1.45 system-ui,sans-serif';
   const field = 'display:block;width:100%;box-sizing:border-box;min-height:46px;margin:4px 0 12px;padding:8px 12px;border-radius:12px;border:2px solid #3a3a5c;background:#0f0f1f;color:#fff;font:inherit;font-size:16px';
   const label = 'display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#b9b9d6';
@@ -133,8 +123,8 @@ export function openLogin() {
       <h2 style="margin:0 0 4px;font:700 22px/1.2 system-ui,sans-serif">🔑 Entrar · Log in</h2>
       <p style="margin:0 0 14px;color:#b9b9d6;font-size:14px">Ingresa para que tu profe vea tu avance en este juego.</p>
 
-      <label style="${label}" for="eslt-l-rut">RUT</label>
-      <input id="eslt-l-rut" maxlength="12" placeholder="Ej: 12345678-9" autocapitalize="characters" spellcheck="false" style="${field}">
+      <label style="${label}" for="eslt-l-rut">Código de alumno</label>
+      <input id="eslt-l-rut" inputmode="numeric" placeholder="5 cifras" autocomplete="off" spellcheck="false" style="${field}">
       <label style="${label}" for="eslt-l-pin">Clave · 4 dígitos</label>
       <input id="eslt-l-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="off" style="${field}">
       <p id="eslt-l-msg" aria-live="polite" style="min-height:20px;margin:0 0 10px;color:#ffd166;font-size:14px"></p>
@@ -142,7 +132,7 @@ export function openLogin() {
         <button type="submit" style="flex:1;min-height:46px;border:0;border-radius:14px;background:#58cc02;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 0 #3f9a00">→ Entrar</button>
         <button type="button" id="eslt-l-no" style="min-height:46px;padding:0 16px;border:2px solid #3a3a5c;border-radius:14px;background:none;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer">Ahora no</button>
       </div>
-      <p style="margin:12px 0 0;color:#8f8fb0;font-size:12px">Tu clave te la entrega tu profesor. Tu RUT no se guarda en este dispositivo.</p>
+      <p style="margin:12px 0 0;color:#8f8fb0;font-size:12px">Pide tu código a tu profesor. Usa la misma clave de siempre.</p>
     </form>`;
   const $ = id => ov.querySelector('#' + id), msg = t => { $('eslt-l-msg').textContent = t; };
   const close = () => ov.remove();
@@ -152,19 +142,19 @@ export function openLogin() {
   $('eslt-l-no').addEventListener('click', close);
   ov.querySelector('form').addEventListener('submit', async e => {
     e.preventDefault();
-    const rut = $('eslt-l-rut').value.trim(), pin = $('eslt-l-pin').value.trim();
+    const code = $('eslt-l-rut').value.trim(), pin = $('eslt-l-pin').value.trim();
 
-    if (!rutOk(rut)) { msg('Revisa tu RUT. Escríbelo con guion, ej: 12345678-9'); $('eslt-l-rut').focus(); return; }
+    if (!codeOk(code)) { msg('Escribe las cinco cifras de tu código.'); $('eslt-l-rut').focus(); return; }
     if (!/^\d{4}$/.test(pin)) { msg('La clave tiene 4 números.'); $('eslt-l-pin').focus(); return; }
     const go = ov.querySelector('[type=submit]'); go.disabled = true; msg('Entrando…');
     let r = null;
-    try { r = await rpc('eslt_login_rut', { p_rut: rut, p_pin: pin }); } catch (err) { }
+    try { r = await rpc('eslt_login_rut', { p_rut: code, p_pin: pin }); } catch (err) { }
     go.disabled = false;
     if (!r) { msg('No se pudo conectar. Revisa tu internet e inténtalo otra vez.'); return; }
     if (!r.ok) {
       msg(r.error === 'locked_day' ? 'Demasiados intentos hoy. Pídele a tu profe que te desbloquee o te dé una clave nueva.'
         : r.error === 'locked' ? 'Demasiados intentos. Espera 15 minutos o pide ayuda a tu profe.'
-        : 'RUT o clave incorrectos. Revisa e inténtalo otra vez.');
+        : 'Código o clave incorrectos. Revisa e inténtalo otra vez.');
       return;
     }
     // Igual que en la portada: si el progreso guardado en este equipo es de OTRO alumno, no se mezcla

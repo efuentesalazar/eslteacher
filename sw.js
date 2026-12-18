@@ -3,12 +3,12 @@
    - Si no hay internet, muestra la última versión guardada: la palabra del día,
      el desafío y la portada funcionan sin conexión.
    Si algún día cambias mucho la página, sube el número de VERSION. */
-const VERSION = "eslt-v7";
+const VERSION = "eslt-v8";
 const SHELL = [
   "/", "/index.html", "/palabras.js", "/ejercicios.js", "/manifest.webmanifest",
   "/assets/css/portada.css", "/assets/css/eslt-guide.css", "/assets/js/eslt-games.js", "/assets/js/eslt-curriculo.js", "/assets/js/eslt-guide.js",
-  "/assets/js/portada/datos.js", "/assets/js/portada/juego.js", "/assets/js/portada/mundos.js", "/assets/js/portada/voz.js",
-  "/assets/js/portada/diagnostico.js", "/assets/js/portada/zone.js", "/assets/js/portada/perfil.js?v=rut1", "/assets/js/eslt-track.js",
+  "/assets/js/portada/datos.js", "/assets/js/portada/juego.js?v=code1", "/assets/js/portada/mundos.js", "/assets/js/portada/voz.js",
+  "/assets/js/portada/diagnostico.js", "/assets/js/portada/zone.js", "/assets/js/portada/perfil.js?v=code1", "/assets/js/eslt-track.js",
   "/assets/icons/icon-192.png", "/assets/icons/icon-512.png",
   "/assets/sfx/click.ogg", "/assets/sfx/select.ogg", "/assets/sfx/correct.ogg", "/assets/sfx/wrong.ogg", "/assets/sfx/badge.ogg"
 ];

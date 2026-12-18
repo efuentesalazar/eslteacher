@@ -120,7 +120,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 <link rel="stylesheet" href="assets/js/eslt-progress.css">
 <link rel="stylesheet" href="assets/js/eslt-practice.css">
 <link rel="stylesheet" href="assets/js/eslt-compare.css">
-<link rel="stylesheet" href="assets/js/eslt-registration.css">
+<link rel="stylesheet" href="assets/js/eslt-registration.css?v=code1">
 <link rel="stylesheet" href="assets/js/eslt-weekly.css">
 </head>
 <body>
@@ -145,6 +145,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
       <button class="btn ghost" id="refresh" type="button">↻ Actualizar</button>
       <button class="btn green" id="export" type="button">⬇ Descargar Excel</button>
       <button class="btn green" id="manage-students" type="button">Gestión de alumnos</button>
+      <button class="btn green" id="course-codes" type="button">Códigos por curso</button>
       <button class="btn green" id="practice-list" type="button">Refuerzos</button>
       <button class="btn green" type="button" id="pdf-open">Informes PDF</button>
       <button class="btn ghost" type="button" id="intervention-open">Intervenciones</button>
@@ -190,7 +191,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 <script src="assets/js/eslt-practice-teacher.js?v=4"></script>
 <script src="assets/js/eslt-courses.js?v=2"></script>
 <script src="assets/js/eslt-annual.js"></script>
-<script src="assets/js/eslt-registration.js"></script>
+<script src="assets/js/eslt-registration.js?v=code1"></script>
 <script src="assets/js/eslt-games.js"></script>
 <script src="assets/js/eslt-curriculo.js"></script>
 <script src="assets/js/eslt-interventions.js"></script>
@@ -281,6 +282,7 @@ $("intervention-open").onclick=()=>Interventions.open();
 $("weekly-open").onclick=WeeklyGoals.open;
 $("annual-evidence").onclick=AnnualEvidence.open;
 $("manage-students").onclick=Registration.open;
+$("course-codes").onclick=Registration.codes;
 $("practice-list").onclick=PracticeTeacher.list;
 function clearProgress(){
   TeacherReports.close(); Interventions.close(); WeeklyGoals.close(); AnnualEvidence.close(); Registration.close(); PracticeTeacher.close();
@@ -607,7 +609,7 @@ function renderFicha(r, days){
 
 /* =====================================================================
    RESPALDO: descarga todos los datos (alumnos, progreso, reportes y respuestas) en un archivo.
-   No incluye claves ni RUT: esos se regeneran desde la nómina. Guárdalo en tu carpeta privada.
+   No incluye claves ni códigos de acceso. Guárdalo en tu carpeta privada.
    ===================================================================== */
 const BK_KEY = "eslt_last_backup";
 function renderBackupBtn(){
@@ -628,7 +630,7 @@ $("backup").addEventListener("click", async () => {
       for (;;){ const r = await call(part, after); rows = rows.concat(r.rows); say(`${label}: ${rows.length}`); if (r.next == null) return rows; after = r.next; } };
     say("Preparando…");
     const meta = await call("meta");
-    const out = { about: "Respaldo de eslteacher.cl (esquema eslt). No incluye claves ni RUT de los alumnos: se regeneran desde la nómina.",
+    const out = { about: "Respaldo de eslteacher.cl (esquema eslt). No incluye claves ni códigos de acceso.",
       version: 1, created: meta.created, counts: { students: meta.students, progress: meta.progress, reports: meta.reports, answers: meta.answers, terra_lingua: meta.terra_lingua } };
     out.students = (await call("students")).rows; say(`Alumnos: ${out.students.length}`);
     out.progress = (await call("progress")).rows;

@@ -25,7 +25,7 @@ const Registration=(()=>{
       if(seq!==version||!dialog.open)return;
       if(r.error==='session'){close();expired();return;}
       if(!r.ok){
-        message(({duplicate:'Este RUT ya tiene una cuenta. Busca al alumno también en Retirados.',changed:'La ficha cambió en otra sesión. Pulsa Actualizar antes de volver a guardar.',invalid:'Revisa el RUT con dígito verificador, el nombre, el año y la sección.'})[r.error]||'No se pudo guardar. Revisa los datos.');
+        message(({duplicate:'Revisa si el número de lista o el alumno ya figura en el curso.',changed:'La ficha cambió en otra sesión. Pulsa Actualizar antes de volver a guardar.',invalid:'Revisa el nombre, el año y la sección.'})[r.error]||'No se pudo guardar. Revisa los datos.');
         return;
       }
       busy=false;done(r);
@@ -59,7 +59,7 @@ const Registration=(()=>{
     editor.innerHTML=`<h3>${s?esc(s.name):'Nuevo alumno'}</h3>
       ${s?`<p>${s.active?'Cuenta activa':'Cuenta retirada'} · ${esc(now?.section)}${now?.year<year?' · Se mantiene el último curso registrado':''}</p>`:''}
       <form autocomplete="off">
-      ${create?'<label>Nombre completo<input required name="name" minlength="3" maxlength="100"></label><label>RUT con dígito verificador<input name="rut" required maxlength="12"></label>':''}
+      ${create?'<label>Nombre completo<input required name="name" minlength="3" maxlength="100"></label>':''}
       <label>Año escolar<select name="year"><option>${year}</option>${s?.active?'<option>'+(year+1)+'</option>':''}</select></label>
       <div class="rf-fields"><label>Curso y sección<select name="section" required><option value="">Elige el curso</option>${options()}</select></label>
       <label>N.º de lista (opcional)<input type="number" name="num" min="1" max="999"></label></div>
@@ -84,7 +84,7 @@ const Registration=(()=>{
     function save(action,cancel=false){
       const payload={year:+fields.year.value,section:fields.section.value,num:fields.num.value?+fields.num.value:null};
       if(s){payload.id=s.id;payload.stamp=s.stamp;}
-      else{payload.rut=fields.rut.value.trim();payload.name=fields.name.value.trim();}
+      else{payload.name=fields.name.value.trim();}
       let text='¿Confirmas la matrícula de '+(s?.name||payload.name)+' en '+payload.section+' para '+payload.year+'?';
       if(action==='retire'){
         Object.assign(payload,{year,section:now.section,num:now.num});
@@ -101,7 +101,7 @@ const Registration=(()=>{
         query=section='';get('[data-section]').value='';get('[data-search]').value='';
         const key=get('[data-pin]');key.replaceChildren();
         if(r.pin){
-          key.textContent='Clave inicial de '+payload.name+' · '+r.pin+' ';
+          key.textContent=payload.name+' · Código '+r.code+' · Clave inicial '+r.pin+' ';
           const b=document.createElement('button');b.className='rf-link';b.textContent='Ocultar';b.onclick=()=>key.replaceChildren();key.append(b);
         }
         refresh('Cambio guardado. El historial académico se conserva.');
@@ -124,7 +124,7 @@ const Registration=(()=>{
     <div class="rf-fields"><select data-section aria-label="Curso actual"><option value="">Todos los cursos</option>${options()}</select>
     <select data-status aria-label="Estado"><option value="active">Activos</option><option value="retired">Retirados</option><option value="all">Todos</option></select></div>
     <small data-count></small><div data-results></div></div><div data-editor></div></div>`;
-    dialog.showModal();
+    dialog.setAttribute("aria-label","Gestión de alumnos");dialog.showModal();
     get('[data-exit]').onclick=close;
     get('[data-update]').onclick=()=>refresh();
     get('[data-new]').onclick=()=>{get('[data-pin]').replaceChildren();selected='';renderList();message('');edit(null,true);get('form input').focus();};
@@ -134,5 +134,44 @@ const Registration=(()=>{
     refresh();
   }
   dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
-  return {open,close};
+  function codes(){
+    close();
+    dialog.innerHTML=`<div class="code-tools">
+      <h2>Códigos por curso</h2><button class="btn" data-exit>Cerrar</button>
+      <label>Curso actual <select data-course><option value="">Elige un curso</option>${options()}</select></label>
+      <button class="btn green" data-print disabled>Imprimir tarjetas</button></div>
+      <p>Entrega cada tarjeta a su dueño. La clave de cuatro cifras sigue siendo la misma y se entrega por separado.</p>
+      <p role="status" class="rf-status"></p><div class="code-cards"></div>`;
+    const select=get('[data-course]'),print=get('[data-print]'),cards=get('.code-cards');
+    get('[data-exit]').onclick=close;
+    select.onchange=()=>{
+      const course=select.value;
+      version++;busy=false;dialog.removeAttribute('aria-busy');
+      cards.replaceChildren();print.disabled=true;message('');
+      if(!course)return;
+      message('Consultando el curso…');
+      request('codes',{section:course},r=>{
+        message(course+' · '+r.year+' · '+r.students.length+' estudiantes');
+        for(const s of r.students){
+          const card=document.createElement('article');
+          card.innerHTML=`<small>eslteacher.cl · ${esc(course)}</small><strong>${esc(s.name)}</strong>
+            <span>Código de alumno</span><b>${esc(s.code)}</b>`;
+          cards.append(card);
+        }
+        print.disabled=!cards.childElementCount;
+      });
+    };
+    print.onclick=()=>window.print();
+    dialog.setAttribute('aria-label','Códigos por curso');
+    dialog.showModal();
+  }
+  window.addEventListener('beforeprint',()=>{
+    const cards=get('.code-cards');
+    if(!dialog.open||!cards||document.getElementById('course-print'))return;
+    const sheet=cards.cloneNode(true);
+    sheet.id='course-print';
+    document.body.append(sheet);
+  });
+  window.addEventListener('afterprint',()=>document.getElementById('course-print')?.remove());
+  return {open,codes,close};
 })();

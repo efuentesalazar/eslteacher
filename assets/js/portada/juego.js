@@ -80,7 +80,7 @@ function renderMe(){
   ["nav-login", "hero-login"].forEach(id => { const b = $(id); if (b) b.classList.toggle("hidden", !!sess); });
   document.querySelector("nav").classList.toggle("guest", !sess);
   $("tab-av").textContent = sess ? av : "🔑"; $("tab-me").lastChild.textContent = sess ? "Me" : "Log in";
-  $("me").title = sess ? `${sess.first_name} · ${sess.section}` : "Mi perfil · Ingresa con tu RUT";
+  $("me").title = sess ? `${sess.first_name} · ${sess.section}` : "Mi perfil · Ingresa con tu código";
   $("me-streak").lastElementChild.textContent = dayStreak();
   $("me-xp").lastElementChild.textContent = xp;
 }
