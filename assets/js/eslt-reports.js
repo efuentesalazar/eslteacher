@@ -344,14 +344,26 @@ const TeacherReports=(()=>{
         return canvas;
       }finally{bitmap.close();}
     };
-    function encode(canvas){
-      if(!canvas)return null;
+    function jpeg(canvas){
       const copy=document.createElement('canvas');
       copy.width=canvas.width;copy.height=canvas.height;
       const c=copy.getContext('2d');
       c.fillStyle='white';c.fillRect(0,0,copy.width,copy.height);c.drawImage(canvas,0,0);
-      const binary=atob(copy.toDataURL('image/jpeg',.94).split(',')[1]);
-      return {w:copy.width,h:copy.height,hex:Array.from(binary,ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join('')};
+      return copy.toDataURL('image/jpeg',.94).split(',')[1];
+    }
+    function encode(canvas){
+      if(!canvas)return null;
+      const binary=atob(canvas.savedLogo||jpeg(canvas));
+      return {w:canvas.width,h:canvas.height,hex:Array.from(binary,ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join('')};
+    }
+    function preview(input,canvas){
+      const dest=input===logo?find('logo'):sign;
+      const c=dest.getContext('2d');
+      const ratio=Math.min(dest.width/canvas.width,dest.height/canvas.height);
+      const w=canvas.width*ratio,h=canvas.height*ratio;
+      c.clearRect(0,0,dest.width,dest.height);
+      c.drawImage(canvas,(dest.width-w)/2,(dest.height-h)/2,w,h);
+      if(input===logo)dest.hidden=find('clear-logo').hidden=false;
     }
     function clear(input){
       images.delete(input);input.value='';input.setCustomValidity('');
@@ -369,13 +381,7 @@ const TeacherReports=(()=>{
         else find('logo').hidden=find('clear-logo').hidden=true;
         const job=prepare(file).then(canvas=>{
           if(images.get(input)!==job)return null;
-          const dest=input===logo?find('logo'):sign;
-          const c=dest.getContext('2d');
-          const ratio=Math.min(dest.width/canvas.width,dest.height/canvas.height);
-          const w=canvas.width*ratio,h=canvas.height*ratio;
-          c.clearRect(0,0,dest.width,dest.height);
-          c.drawImage(canvas,(dest.width-w)/2,(dest.height-h)/2,w,h);
-          if(input===logo)dest.hidden=find('clear-logo').hidden=false;
+          preview(input,canvas);
           return canvas;
         }).catch(()=>{
           if(images.get(input)===job){
@@ -418,11 +424,127 @@ const TeacherReports=(()=>{
       notes.set(selectedKey,remarks.value);count();
     };
     recipient.onchange=selectNote;
+    // Selección explícita: el panel docente comparte perfiles entre sesiones.
+    const token=ss.get('eslt_teacher');
+    const active=()=>form.isConnected&&ss.get('eslt_teacher')===token;
+    const chooser=find('profiles'),message=find('profile-msg');
+    let current=null,loading=false,requested=false,conflict=false;
+    function controls(){
+      const locked=loading||!withCover.checked||!!form.dataset.loading;
+      chooser.disabled=find('profile-refresh').disabled=locked;
+      find('profile-save').disabled=locked||conflict;
+      find('profile-save').textContent=current?'Actualizar perfil':'Guardar perfil';
+      find('profile-delete').disabled=locked||!current||conflict;
+      find('profile-delete').style.display=current?'':'none';
+    }
+    function resetFields(){
+      clear(signature);clear(logo);school.value=teacher.value='';
+      notes.clear();selectNote();
+    }
+    function refreshOptions(rows){
+      chooser.replaceChildren(new Option('Sin perfil · Completar a mano',''));
+      for(const row of rows)chooser.add(new Option(row.school+' · '+row.teacher,row.id));
+      if(current&&!rows.some(r=>r.id===current.id&&r.revision===current.revision)){
+        current=null;
+        message.textContent='El perfil ha cambiado. Vuelve a elegirlo para cargar la versión actual.';
+      }
+      chooser.value=current?.id||'';
+      conflict=false;
+    }
+    async function profileRequest(action){
+      if(!active()||loading||form.dataset.loading)return;
+      const selected=chooser.value;
+      chooser.value=current?.id||'';
+      if(action==='get'&&(school.value||teacher.value||images.size||signed||notes.size)&&
+        !confirm('¿Cambiar de perfil? Se reemplazarán los campos de portada y se borrarán la firma y las observaciones de este formulario.'))return;
+      if(action==='get'&&!selected){
+        current=null;conflict=false;resetFields();controls();message.textContent='Portada manual.';return;
+      }
+      if(action==='delete'&&(!current||!confirm('¿Eliminar el perfil de '+current.teacher+' en '+current.school+' para todo el panel? Se limpiará también la portada actual.')))return;
+      if(action==='save'){
+        if(!school.value.trim()||!teacher.value.trim()){message.textContent='Escribe el colegio y el nombre del profesor antes de guardar.';return;}
+        if(current&&!confirm('¿Actualizar el perfil compartido de '+current.teacher+' en '+current.school+'?'))return;
+      }
+      loading=true;
+      const lock=action!=='list';
+      if(lock){
+        form.dataset.loading='profile';
+        Array.from(form.elements).forEach(x=>x.disabled=true);
+      }
+      controls();
+      message.textContent=action==='list'?'Buscando perfiles…':'Procesando el perfil…';
+      try{
+        const payload={};
+        if(action==='get')payload.id=selected;
+        if((action==='delete'||action==='save')&&current){
+          payload.id=current.id;payload.revision=current.revision;
+        }
+        if(action==='save'){
+          const img=await images.get(logo);
+          if(images.has(logo)&&!img)throw Error('image');
+          // Reutilizar el JPEG al actualizar solo textos. No conservar metadatos del archivo original.
+          payload.school=school.value.trim();payload.teacher=teacher.value.trim();
+          payload.logo=img?(img.savedLogo||jpeg(img)):null;
+        }
+        if(!active())return;
+        const result=await db('eslt_teacher_report_profiles',{p_token:token,p_action:action,p_data:payload});
+        if(!active())return;
+        if(!result.ok)throw Error(result.error);
+        if(action==='get'){
+          const profile=result.profile;
+          let canvas=null;
+          if(profile.logo){
+            const bytes=Uint8Array.from(atob(profile.logo),ch=>ch.charCodeAt(0));
+            canvas=await prepare(new Blob([bytes],{type:'image/jpeg'}));
+            canvas.savedLogo=profile.logo;
+          }
+          if(!active())return;
+          resetFields();
+          current=profile;conflict=false;
+          school.value=profile.school;teacher.value=profile.teacher;
+          if(canvas){images.set(logo,Promise.resolve(canvas));preview(logo,canvas);}
+          chooser.value=profile.id;
+          chooser.selectedOptions[0].text=profile.school+' · '+profile.teacher;
+          message.textContent='Perfil aplicado. Los cambios en la portada solo se guardan al pulsar Actualizar perfil.';
+        }else{
+          if(action==='delete'){current=null;resetFields();}
+          if(action==='save')current=result.rows.find(x=>x.id===result.id);
+          message.textContent=action==='delete'?'Perfil eliminado.':action==='save'?'Perfil guardado. Puedes volver a seleccionarlo en otro dispositivo.':
+            result.rows.length?'Elige un perfil o completa los datos manualmente.':'Aún no hay perfiles guardados.';
+          refreshOptions(result.rows);
+        }
+      }catch(e){
+        if(!active())return;
+        if(e.message==='session'){close();expired();return;}
+        if(e.message==='changed')conflict=true;
+        message.textContent=({
+          changed:'Otro docente modificó el perfil. Actualiza la lista y vuelve a elegirlo.',
+          duplicate:'Ese colegio y profesor ya tienen un perfil. Actualiza la lista y selecciona el perfil existente.',
+          image:'Revisa el logo antes de guardar.',
+          invalid:'Revisa los nombres y el tamaño del logo.'
+        })[e.message]||'No se pudo confirmar la operación. Actualiza la lista o genera el informe con los datos del formulario.';
+      }finally{
+        loading=false;
+        if(lock){
+          delete form.dataset.loading;
+          Array.from(form.elements).forEach(x=>x.disabled=false);
+          update();
+        }
+        controls();
+        if(active()&&lock)message.scrollIntoView({block:'nearest'});
+      }
+    }
+    chooser.onchange=()=>profileRequest('get');
+    find('profile-save').onclick=()=>profileRequest('save');
+    find('profile-refresh').onclick=()=>profileRequest('list');
+    find('profile-delete').onclick=()=>profileRequest('delete');
     function update(){
       const enabled=withCover.checked,batch=student.value==='zip';
       find('cover').hidden=!enabled;
       for(const elem of find('cover').querySelectorAll('input,textarea,select,button'))elem.disabled=!enabled;
       school.required=teacher.required=enabled;
+      controls();
+      if(enabled&&!requested){requested=true;profileRequest('list');}
       if(!enabled)return;
       find('note-picker').hidden=!batch;
       if(batch){
@@ -464,6 +586,16 @@ const TeacherReports=(()=>{
       </label>
       <div data-cover hidden style="border:1px solid #50637a;border-radius:14px;padding:14px">
         <div class="rf-fields">
+          <label style="grid-column:1/-1">Perfiles institucionales del panel
+            <select data-profiles><option value="">Sin perfil · Completar a mano</option></select>
+          </label>
+        </div>
+        <div class="rf-row">
+          <button type="button" class="btn" data-profile-refresh>Actualizar lista</button>
+          <button type="button" class="btn" data-profile-delete>Eliminar perfil</button>
+        </div>
+        <small data-profile-msg aria-live="polite"></small>
+        <div class="rf-fields">
           <label>Colegio<input name="school" maxlength="85" autocomplete="off" placeholder="Nombre del establecimiento"></label>
           <label>Docente<input name="teacher" maxlength="72" autocomplete="off" placeholder="Nombre y apellido"></label>
           <label>Semestre<select name="term"><option>Primer semestre</option><option>Segundo semestre</option><option>Año completo</option></select></label>
@@ -480,12 +612,17 @@ const TeacherReports=(()=>{
           </div>
         </div>
         <p>Usa archivos PNG o JPG de hasta 5 MB. Puedes dibujar la firma en el recuadro blanco o dejarlo vacío para firmar en papel. El logo y la firma se aplican a todos los PDF de esta descarga.</p>
+        <div style="padding:12px 14px;border-radius:12px;background:#182946;margin:12px 0">
+          <strong>Reutilizar en otros informes</strong>
+          <p>Se guardan el colegio, el docente y el logo hasta eliminar el perfil. Quienes accedan a este panel docente podrán consultarlo y editarlo.</p>
+          <button type="button" class="btn" data-profile-save>Guardar perfil</button>
+        </div>
         <div data-note-picker hidden><label>Observaciones para<select name="recipient"></select></label></div>
         <label><span data-note-label>Observaciones</span>
           <textarea name="remarks" rows="3" maxlength="400" autocomplete="off" placeholder="Opcional. Deja este espacio vacío si prefieres escribir a mano."></textarea>
         </label>
         <small data-length></small>
-        <p>Las observaciones se imprimen en la portada del destinatario elegido. La configuración se borra al cerrar el diálogo.</p>
+        <p>Las observaciones se imprimen en la portada del destinatario elegido. La firma, las observaciones y los cambios sin guardar se eliminan al cerrar este formulario.</p>
       </div>
       <div hidden data-bulk><strong></strong><p>Incluye a quienes aún no tienen respuestas. El ZIP contiene datos personales. Extrae y comparte únicamente el PDF de cada familia.</p>
         <progress hidden aria-label="PDF preparados" style="width:100%"></progress></div>
