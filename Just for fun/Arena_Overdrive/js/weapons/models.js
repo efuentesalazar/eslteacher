@@ -29,17 +29,19 @@ export function makeDiscMesh() {
 }
 
 // Misil grande apuntando a +Z (largo ~1.6, ancho ~0.5)
-export function makeMissileMesh() {
+export function makeMissileMesh(rocket = false) {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.1, 8), bm(0xeaf6ff));
   body.rotation.x = Math.PI / 2; g.add(body);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 8), bm(0x8ad4ff));
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 8), bm(rocket ? 0xff981c : 0x8ad4ff));
   nose.rotation.x = Math.PI / 2; nose.position.z = 0.8; g.add(nose);
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.14, 8), bm(0xff3a3a));
   band.rotation.x = Math.PI / 2; band.position.z = 0.2; g.add(band);
-  const finMat = bm(0x2a6bff);
+  const finMat = bm(rocket ? 0xe44813 : 0x2a6bff);
   g.add(box(0.7, 0.05, 0.3, finMat, 0, 0, -0.5)); g.add(box(0.05, 0.7, 0.3, finMat, 0, 0, -0.5));
-  const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.18, 8), bm(0xffffff));
+  const glow = new THREE.Mesh(new THREE.CylinderGeometry(.16, .1, .18, 8), bm(0xffffff));
+  const jet = new THREE.Mesh(new THREE.ConeGeometry(.13, rocket ? .45 : .75, 10), bm(rocket ? 0xffab33 : 0x60dbff, {transparent:true, opacity:.84, depthWrite:false}));
+  jet.rotation.x = -Math.PI/2; jet.position.z = rocket ? -.88 : -1.03; g.add(jet);
   glow.rotation.x = Math.PI / 2; glow.position.z = -0.6; g.add(glow);
   return g;
 }
@@ -58,6 +60,8 @@ const shieldGeo = new THREE.CircleGeometry(1, 28);
 export function makeShieldDisc(color = 0x5ad0ff) {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(shieldGeo, bm(color, { transparent: true, opacity: 0.22, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })));
+  const inner = new THREE.Mesh(new THREE.RingGeometry(.78,.795,48), bm(color, {transparent:true, opacity:.65, side:THREE.DoubleSide, depthWrite:false}));
+  inner.position.z = .003; g.add(inner);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 28), bm(0xd8f6ff, { transparent: true, opacity: 0.75, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
   ring.position.z = 0.002; g.add(ring);
   return g;
@@ -75,4 +79,36 @@ export function makeHammer() {
   g.add(box(0.33, 0.04, 0.2, dark, 0, 0.1, -0.4)); g.add(box(0.33, 0.04, 0.2, dark, 0, -0.1, -0.4));
   g.add(box(0.12, 0.2, 0.05, glow, 0, 0, -0.5));
   return g;
+}
+
+
+// Proyectiles orientados sobre +Z. Cada variante comparte su geometria.
+const darts = {
+  bolt: new THREE.SphereGeometry(1, 12, 8).scale(.115,.115,.39),
+  shard: new THREE.OctahedronGeometry(1).scale(.14,.22,.78),
+  slug: new THREE.CylinderGeometry(.055,.09,.92,8).rotateX(Math.PI / 2),
+};
+const ringGeo = new THREE.TorusGeometry(.24,.021,6,24);
+const ballGeo = new THREE.SphereGeometry(.205,16,10);
+const white = bm(0xf2ffff);
+export function makeRound(kind) {
+  const group = new THREE.Group();
+  const colors = {bolt:0x44edff, shard:0xbcff4e, slug:0xffad28, orb:0x75ddff, grenade:0xff42b5};
+  const light = bm(colors[kind]);
+  if (darts[kind]) {
+    group.add(new THREE.Mesh(darts[kind], kind === 'bolt' ? white : light));
+    if (kind !== 'shard') {
+      const tail = new THREE.Mesh(darts[kind], kind === 'bolt' ? light : white);
+      tail.position.z = -.45;
+      tail.scale.set(.68,.68,1.35);
+      group.add(tail);
+    }
+  } else {
+    group.add(new THREE.Mesh(ballGeo,kind === 'orb' ? white : bm(0x263147)));
+    const band = new THREE.Mesh(ringGeo,light), axis = new THREE.Mesh(ringGeo,light);
+    axis.rotation.y = Math.PI / 2;
+    if (kind === 'orb') axis.scale.setScalar(1.35);
+    group.add(band,axis);
+  }
+  return group;
 }

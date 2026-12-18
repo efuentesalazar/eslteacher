@@ -2,6 +2,7 @@
 // - Supabase Realtime solo da presencia (quién está en cada sala) y señalización WebRTC; el juego va por DataChannels (rtc.js).
 // - El anfitrión de cada sala es el miembro que entró primero; si se va, los demás eligen otro (la partida en curso termina).
 // - El modo de juego se decide por mayoría de votos con cuenta atrás; el anfitrión simula todo igual que en LAN (net.js).
+import { loadout } from './loadout.js';
 import { net, NET_MODES, NAME_KEY, humanColor } from './net.js';
 import { menu } from './menu.js';
 import { audio } from './audio.js';
@@ -27,7 +28,7 @@ const BOT_KEY = 'arenaOverdrive.roomBots';
 const KEY = rnd();           // identificador de esta pestaña en la presencia
 // Versión del juego en el nombre de los canales: jugadores con versiones distintas nunca quedan en la misma sala.
 // ?rooms=prueba usa canales aparte (para probar sin cruzarse con alumnos reales).
-export const GAME_VERSION = 8;
+export const GAME_VERSION = 9;
 const NS = ((new URLSearchParams(location.search).get('rooms') || '').replace(/[^a-z0-9]/gi, '').slice(0, 12));
 const CH = 'arena-v' + GAME_VERSION + (NS ? '-' + NS : '');
 
@@ -167,7 +168,7 @@ export const rooms = {
       } else if ((st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') && this.phase === 'joining') this.showPicker(NO_NET);
     });
     this.chan = ch;
-    net.socketFactory = (role) => (role === 'host' ? new HostSocket(sig, CAP - 1) : new ClientSocket(sig, this.hostKey, this.name));
+    net.socketFactory = (role) => (role === 'host' ? new HostSocket(sig, CAP - 1) : new ClientSocket(sig, this.hostKey, this.name, loadout(net.g.opts)));
     menu.show('lobby'); this.renderLobby();
   },
 
@@ -333,6 +334,7 @@ export const rooms = {
   // ---------------------------------------------------------------- pantalla de la sala
   renderLobby() {
     if (!this.inRoom || menu.current !== 'lobby') return;
+    menu.refreshKit?.();
     $('lobby-title').textContent = 'ROOM ' + ROOM_NAMES[this.room];
     $('lobby-addr').classList.add('hidden');
     $('lobby-host-cfg').classList.add('hidden'); $('lobby-view-cfg').classList.add('hidden');

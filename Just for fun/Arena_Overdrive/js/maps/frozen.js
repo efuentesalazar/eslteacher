@@ -1,3 +1,4 @@
+import { escarpment } from './landscape.js';
 // Mapa "Frozen Outpost": base polar en espejo (rojo al oeste, azul al este) con búnkeres, mesetas de hielo y una torre de radar central
 import { cbox, ctrim, crate, wallSeg, rngOf, flipZ, ramp, plateau, scatter } from './kit.js';
 
@@ -56,21 +57,12 @@ export const frozen = {
   build(b) {
     b.killY(-30, 'fell off the map');
     const W = 150, D = 75;
+    escarpment(b,W,D,22);
     // suelo de nieve y paredes de hielo alrededor
     b.coll(-W, -5, -D, W, 0, D);
     b.vis('floor', -W, -0.02, -D, W, 0, D);
     for (const [x0, z0, x1, z1] of [[-W - 2, -D - 2, W + 2, -D], [-W - 2, D, W + 2, D + 2], [-W - 2, -D, -W, D], [W, -D, W + 2, D]]) {
-      b.solid('stone', x0, 0, z0, x1, 22, z1); b.trim('C', x0 - 0.03, 17, z0 - 0.03, x1 + 0.03, 17.3, z1 + 0.03);
-    }
-    // montañas nevadas de fondo (solo visuales)
-    const rnd = rngOf(31);
-    for (let n = 0; n < 16; n++) {
-      const side = n % 4, a = 20 + rnd() * 50, c = (rnd() * 2 - 1) * 200;
-      const cx = side < 2 ? (side ? W + a : -W - a) : c, cz = side < 2 ? c * 0.5 : (side === 2 ? D + a : -D - a);
-      let hw = 18 + rnd() * 16, y = 0;
-      for (let k = 0; k < 4; k++, hw *= 0.68, y += 12 + rnd() * 6) {
-        b.vis(k === 3 ? 'floor' : 'stone', cx - hw, y, cz - hw, cx + hw, y + 14 + rnd() * 6, cz + hw);
-      }
+      b.coll(x0, 0, z0, x1, 22, z1);
     }
 
     // ---- Torre de radar central ----

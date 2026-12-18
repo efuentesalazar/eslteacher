@@ -4,7 +4,8 @@ import { WEAPONS, NUM_WEAPONS } from './weapons.js';
 import { glowTexture } from './effects.js';
 import { input } from './input.js';
 import { clamp, lerp } from './util.js';
-import { makeHammer, makeShieldDisc } from './weapons/models.js';
+import { graphite, studio, serial, counter } from './finish.js';
+import { makeShieldDisc } from './weapons/models.js';
 
 // Escala (s) o largo deseado (len, en metros), posición y ajuste por arma (el modelo apunta a -Z con flip)
 // fs = tamaño del fogonazo, kz/kr = cuánto retrocede y se alza con el disparo
@@ -25,9 +26,12 @@ const SHIELD_R = 0.3;
 export class ViewModel {
   constructor(g) {
     this.scene = new THREE.Scene();
+    this.scene.environment = studio();
     this.cam = new THREE.PerspectiveCamera(58, 1, 0.02, 10);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.7));
-    const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(0.5, 1, 1); this.scene.add(dl);
+    this.scene.add(new THREE.HemisphereLight(0xc0dfff, 0x544564, 1.12));
+    const dl = new THREE.DirectionalLight(0xffead2, 2.1); dl.position.set(0.5, 1, 1); this.scene.add(dl);
+    const rim = new THREE.DirectionalLight(0x4bcfff, 2.3);
+    rim.position.set(-1,0.35,-1); this.scene.add(rim);
     this.pivot = new THREE.Group(); this.scene.add(this.pivot);
     this.w = {};
     this.phase = 0; this.sway = 0; this.swayY = 0; this.time = 0;
@@ -39,7 +43,7 @@ export class ViewModel {
       const src = g.assets.models[def.model];
       let tipZ = 0.4, cy = 0, s = cfg.s || 1;
       if (id === 9) {
-        wm.add(makeHammer()); tipZ = 0.5; // el martillo se construye a mano (sin modelo GLB)
+        wm.add(src.scene.clone()); tipZ = 0.5; // el martillo se construye a mano (sin modelo GLB)
       } else if (src) {
         const m = src.scene.clone(true);
         m.traverse((o) => { if (o.isMesh) o.castShadow = false; });
@@ -47,6 +51,50 @@ export class ViewModel {
         const box = new THREE.Box3().setFromObject(m);
         if (cfg.len) s = cfg.len / Math.max(0.01, box.max.z - box.min.z);
         tipZ = cfg.flip ? -box.min.z : box.max.z; cy = (box.max.y + box.min.y) / 2;
+        // Módulo energético grande y visible, ajustado a la silueta de cada GLB.
+        const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+        const accent = new THREE.MeshBasicMaterial({ color: def.color });
+
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.05, size.x * 0.48), Math.max(0.025, size.y * 0.08), Math.max(0.12, size.z * 0.48)), accent);
+        rail.position.set(center.x, box.max.y + size.y * 0.012, center.z + size.z * 0.04);
+        const casing = graphite;
+        rail.material = casing;
+        wm.add(rail);
+        const railLight = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.025, size.x * 0.2), Math.max(0.012, size.y * 0.035), Math.max(0.08, size.z * 0.28)), accent);
+        railLight.position.set(rail.position.x, rail.position.y + rail.geometry.parameters.height * 0.55, rail.position.z);
+
+        wm.add(railLight);
+        const label = new THREE.Mesh(new THREE.PlaneGeometry(size.z*.25,size.y*.09),serial(id,def.name));
+        label.rotation.y=-Math.PI/2;
+        label.position.copy(rail.position);
+        label.position.x-=rail.geometry.parameters.width*.54;
+        wm.add(label);
+        const screw=new THREE.CylinderGeometry(size.x*.045,size.x*.045,size.x*.04,8);
+        for(const side of [-1,1]){
+          const bolt=new THREE.Mesh(screw,graphite);
+          bolt.rotation.z=Math.PI/2;bolt.position.copy(label.position);
+          bolt.position.z+=side*size.z*.19;
+          wm.add(bolt);
+        }
+        for (let i=-2; i<=2; i++) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(size.x*.51,size.y*.085,size.z*.032),casing);
+          fin.position.copy(rail.position); fin.position.z += size.z*i*.084;
+          wm.add(fin);
+        }
+        const sideCell = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.035, size.x * 0.08), Math.max(0.06, size.y * 0.26), Math.max(0.14, size.z * 0.34)), accent);
+        sideCell.position.set(box.min.x - size.x * 0.025, center.y, center.z + size.z * 0.1);
+        sideCell.material = casing;
+        wm.add(sideCell);
+        for (let i=-1; i<=1; i++) {
+          const vent = new THREE.Mesh(new THREE.BoxGeometry(size.x*.015,size.y*.14,size.z*.038),accent);
+          vent.position.copy(sideCell.position);
+          vent.position.x -= sideCell.geometry.parameters.width/2;
+          vent.position.z += i*size.z*.08; vent.rotation.x = -.28;
+          wm.add(vent);
+        }
+        const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(Math.max(0.035, Math.min(size.x, size.y) * 0.34), Math.max(0.01, Math.min(size.x, size.y) * 0.085), 8, 24), accent);
+        muzzleRing.position.set(center.x, center.y, box.min.z + Math.max(0.008, size.z * 0.025));
+        wm.add(muzzleRing);
       } else {
         wm.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.7), new THREE.MeshLambertMaterial({ color: def.color })));
         if (cfg.len) s = 0.8;
@@ -58,7 +106,7 @@ export class ViewModel {
       grp.add(flash);
       const charge = new THREE.Sprite(mat.clone()); charge.material.color.set(def.color);
       charge.position.copy(flash.position); charge.visible = false; grp.add(charge);
-      const o = { grp, wm, flash, charge, base: new THREE.Vector3(...cfg.p), cfg, ch: 0, spinAng: 0 };
+      const o = { display: src && counter(wm,id,def.color), grp, wm, flash, charge, base: new THREE.Vector3(...cfg.p), cfg, ch: 0, spinAng: 0 };
       // Vórtice: anillo de cañones que gira en la boca del arma
       if (id === 6) {
         const sp = new THREE.Group(); sp.position.copy(flash.position); sp.position.z += 0.03;
@@ -89,6 +137,7 @@ export class ViewModel {
     this.shield.visible = false;
     if (!show) return;
     const v = this.w[w.cur], cfg = v.cfg;
+    v.display?.(w.ammo[w.cur]);
     const sp = Math.hypot(p.vel.x, p.vel.z);
     if (p.onGround) this.phase += sp * dt * 1.15;
     const k = p.onGround ? clamp(sp / 9.5, 0, 1) : 0;

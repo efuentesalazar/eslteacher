@@ -59,7 +59,7 @@ export const touch = {
     const stop = (e) => e.preventDefault();
     for (const t of ['contextmenu', 'gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, stop);
     document.addEventListener('selectstart', (e) => { if (!/INPUT|TEXTAREA/.test(e.target.tagName)) e.preventDefault(); });
-    document.addEventListener('touchmove', (e) => { if (!e.target.closest || !e.target.closest('.panel')) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', (e) => { if (!e.target.closest || !e.target.closest('.panel, #en-quiz')) e.preventDefault(); }, { passive: false });
     // opciones: sensibilidad al apuntar
     const o = g.opts, inp = document.getElementById('opt-tsens'), lab = document.getElementById('v-tsens');
     if (o.touchSens == null) o.touchSens = AIM_BASE;
@@ -123,7 +123,10 @@ export const touch = {
     switch (name) {
       case 'fire': input.mouse[0] = on; break;
       case 'alt': input.mouse[2] = on; break;
-      case 'jump': this.setKey('Space', on); break;
+      case 'jump':
+        if (on && !input.key('Space')) input.pressed.add('Space');
+        this.setKey('Space', on);
+        break;
       case 'zoom': if (on) input.pressed.add('ZoomCycle'); break;
       case 'tp1': if (on) input.pressed.add('KeyE'); break;
       case 'tp2': if (on) input.pressed.add('KeyF'); break;

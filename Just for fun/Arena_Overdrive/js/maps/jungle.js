@@ -1,5 +1,5 @@
+import { forest, river, escarpment } from './landscape.js';
 // Mapa "Jungle Temple": ruinas en la selva con una pirámide escalonada central, santuarios, ríos de pantano y mucha cobertura
-import * as THREE from 'three';
 import { cbox, ctrim, crate, wallSeg, rngOf, flipZ, ramp, plateau, scatter } from './kit.js';
 
 // Objetos de la mitad este [tipo, x, y, z]
@@ -32,7 +32,6 @@ export const jungle = {
     crate: { a: 0xc9a227, b: 0xe6c14a, edge: 0x7a5f10 },
     hazard: { a: 0xffd21a, b: 0x2a1c0c },
     neon: [0x35ffb0, 0xffd23a, 0xff5aa0],
-    basic: { leaf: 0x2fb34a, leaf2: 0x238a3a },
   },
   theme: {
     sky: {
@@ -53,21 +52,12 @@ export const jungle = {
     for (const [z0, z1] of [[-W, -66], [-58, 58], [66, W]]) { b.coll(-W, -5, z0, W, 0, z1); b.vis('floor', -W, -3, z0, W, 0, z1); }
     for (const [z0, z1] of CH) {
       b.hazard(-W, z0, W, z1, -0.4, 'drowned in the swamp');
-      const wat = new THREE.Mesh(new THREE.PlaneGeometry(2 * W, z1 - z0), new THREE.MeshBasicMaterial({ color: 0x2aa0b8 }));
-      wat.rotation.x = -Math.PI / 2; wat.position.set(0, -0.8, (z0 + z1) / 2); b.add(wat);
+      river(b,(z0+z1)/2,z1-z0);
       b.vis('metal', -W, -3.2, z0, W, -3, z1);
     }
-    // muros de piedra con enredaderas alrededor
+    escarpment(b,W,W,16);
     for (const [x0, z0, x1, z1] of [[-W - 2, -W - 2, W + 2, -W], [-W - 2, W, W + 2, W + 2], [-W - 2, -W, -W, W], [W, -W, W + 2, W]]) {
-      b.solid('stone', x0, -3, z0, x1, 16, z1); b.trim('M', x0 - 0.03, 12, z0 - 0.03, x1 + 0.03, 12.3, z1 + 0.03);
-    }
-    // colinas de fondo (solo visuales)
-    const rnd = rngOf(19);
-    for (let n = 0; n < 18; n++) {
-      const side = n % 4, a = 15 + rnd() * 60, c = (rnd() * 2 - 1) * 150;
-      const cx = side < 2 ? (side ? W + a : -W - a) : c, cz = side < 2 ? c : (side === 2 ? W + a : -W - a);
-      let hw = 16 + rnd() * 14, y = 0;
-      for (let k = 0; k < 3; k++, hw *= 0.62, y += 10) b.vis(k === 2 ? 'leaf' : 'floor', cx - hw, y, cz - hw, cx + hw, y + 12, cz + hw);
+      b.coll(x0, -3, z0, x1, 16, z1);
     }
 
     // ---- Pirámide central: tres niveles (3, 6 y 9 m) con rampas alternadas ----
@@ -110,9 +100,9 @@ export const jungle = {
       for (const [x, z] of SPAWNS) avoid.push([x, z, 3.5]);
       const r1 = rngOf(23);
       const trees = scatter(r1, 34, 4, 97, -97, 97, avoid, (x, z) => {
-        cbox(w, 'metal', x, z, 0.7, 0.7, 0, 7);
-        w.vis('leaf', x - 3.5, 7, z - 3.5, x + 3.5, 8.6, z + 3.5); w.vis('leaf2', x - 2.2, 8.6, z - 2.2, x + 2.2, 10.2, z + 2.2);
+        w.coll(x-.7, 0, z-.7, x+.7, 7, z+.7);
       }, 4);
+      forest(b, trees.map(([x,z]) => [w.sx*x,z]));
       for (const [x, z] of trees) avoid.push([x, z, 3]);
       scatter(r1, 26, 4, 97, -97, 97, avoid, (x, z, i) => {
         const k = i % 4;

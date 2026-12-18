@@ -1,4 +1,5 @@
 // Carga de modelos GLB, sonidos y música (con respaldo si algo falla)
+import { coatWeapon } from './finish.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { audio, SFX_FILES, VOZ_FILES } from './audio.js';
@@ -21,8 +22,6 @@ const MODELS = {
   computer: 'assets/models/props/computer.glb',
   display: 'assets/models/props/display-wall.glb',
 };
-'abcdefg'.split('').forEach((c, i) => { MODELS['bot' + i] = `assets/models/bots/character-${c}.glb`; });
-
 export async function loadAssets(onProgress) {
   audio.init();
   const loader = new GLTFLoader();
@@ -37,6 +36,9 @@ export async function loadAssets(onProgress) {
   let done = 0;
   await Promise.all(jobs.map((j) => j().then(() => { done++; onProgress(done / jobs.length); })));
   assets.models.w9 = { scene: makeHammer() }; // el martillo es procedural (los mapas lo usan como ícono de objeto)
+  for(const [key,model] of Object.entries(assets.models)) {
+    if(model && /^w[0-9]+$/.test(key)) coatWeapon(model.scene,Number(key.slice(1)));
+  }
   return assets;
 }
 

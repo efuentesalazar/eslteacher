@@ -11,17 +11,17 @@ import { bus } from './netbus.js';
 // Contrato con mapas/modos/HUD: WEAPONS[id] con id 1..10 (índice 0 vacío)
 export const NUM_WEAPONS = 10;
 export const WEAPONS = [null,
-  { id: 1, name: 'Pulsar', color: 0x33ddff, model: 'w1', max: 60, start: 60, pick: 0, ammoBox: 0, icon: '●' },
-  { id: 2, name: 'Shredder', color: 0xbaff4a, model: 'w2', max: 40, start: 12, pick: 10, ammoBox: 10, icon: '✸' },
-  { id: 3, name: 'Arc Caster', color: 0x9cf0ff, model: 'w3', max: 200, start: 60, pick: 50, ammoBox: 50, icon: 'ϟ' },
-  { id: 4, name: 'Nova Launcher', color: 0xff9a1f, model: 'w4', max: 30, start: 5, pick: 5, ammoBox: 5, icon: '➤' },
-  { id: 5, name: 'Photon Lance', color: 0xff4fd8, model: 'w5', max: 30, start: 6, pick: 5, ammoBox: 5, icon: '⌖' },
-  { id: 6, name: 'Vortex', color: 0xffe14a, model: 'w6', max: 300, start: 100, pick: 100, ammoBox: 75, icon: '≡' },
-  { id: 7, name: 'Corrosive Gel', color: 0x57ff5a, model: 'w7', max: 60, start: 20, pick: 20, ammoBox: 15, icon: '◉' },
-  { id: 8, name: 'Saw Disc', color: 0xffb02e, model: 'w8', max: 40, start: 12, pick: 10, ammoBox: 8, icon: '✜' },
+  { id: 1, ammoName: 'Plasma cells', name: 'Pulsar', color: 0x33ddff, model: 'w1', max: 60, start: 60, pick: 0, ammoBox: 0, icon: '●' },
+  { id: 2, ammoName: 'Ricochet shards', name: 'Shredder', color: 0xbaff4a, model: 'w2', max: 40, start: 12, pick: 10, ammoBox: 10, icon: '✸' },
+  { id: 3, ammoName: 'Ion cells', name: 'Arc Caster', color: 0x9cf0ff, model: 'w3', max: 200, start: 60, pick: 50, ammoBox: 50, icon: 'ϟ' },
+  { id: 4, ammoName: 'Nova rockets', name: 'Nova Launcher', color: 0xff9a1f, model: 'w4', max: 30, start: 5, pick: 5, ammoBox: 5, icon: '➤' },
+  { id: 5, ammoName: 'Photon rounds', name: 'Photon Lance', color: 0xff4fd8, model: 'w5', max: 30, start: 6, pick: 5, ammoBox: 5, icon: '⌖' },
+  { id: 6, ammoName: 'Tungsten slugs', name: 'Vortex', color: 0xffe14a, model: 'w6', max: 300, start: 100, pick: 100, ammoBox: 75, icon: '≡' },
+  { id: 7, ammoName: 'Corrosive gel', name: 'Corrosive Gel', color: 0x57ff5a, model: 'w7', max: 60, start: 20, pick: 20, ammoBox: 15, icon: '◉' },
+  { id: 8, ammoName: 'Razor discs', name: 'Saw Disc', color: 0xffb02e, model: 'w8', max: 40, start: 12, pick: 10, ammoBox: 8, icon: '✜' },
   // Martillo: no usa munición; su "munición" (0-100) es la energía del escudo
-  { id: 9, name: 'Impulse Hammer', color: 0xc08cff, model: 'w9', max: 100, start: 100, pick: 0, ammoBox: 0, icon: '⚒', noAmmo: true },
-  { id: 10, name: 'Sky Warhead', color: 0x8ad4ff, model: 'w10', max: 1, start: 1, pick: 1, ammoBox: 0, icon: '☄', super: true },
+  { id: 9, ammoName: 'Shield energy', name: 'Impulse Hammer', color: 0xc08cff, model: 'w9', max: 100, start: 100, pick: 0, ammoBox: 0, icon: '⚒', noAmmo: true },
+  { id: 10, ammoName: 'Guided warhead', name: 'Sky Warhead', color: 0x8ad4ff, model: 'w10', max: 1, start: 1, pick: 1, ammoBox: 0, icon: '☄', super: true },
 ];
 export const SWITCH_TIME = 0.32;
 // Lanza de Fotones: 3 niveles de zoom (FOV horizontal en grados y etiqueta). El nivel es solo visual y local (w.zl): el anfitrión decide los impactos
@@ -30,7 +30,7 @@ export const ZOOM_LABEL = ['x3', 'x6', 'x12'];
 // Munición mínima para poder disparar (por arma); si baja de eso, el actor cambia de arma
 const MINAMMO = [0, 1, 1, 0.5, 1, 1, 0.4, 1, 1, 0, 1];
 
-export function newWeaponState(g) {
+export function newWeaponState(g, starter = 1) {
   const n = NUM_WEAPONS + 1;
   const w = {
     owned: new Array(n).fill(false), ammo: new Array(n).fill(0),
@@ -44,9 +44,13 @@ export function newWeaponState(g) {
     w.owned[5] = true; w.ammo[5] = 999; w.cur = 5; w.last = 5; w.insta = true;
     return w;
   }
-  // todos empiezan solo con el Pulsar; el resto sale de los cofres y de las armas que sueltan los robots destruidos
   w.owned[1] = true; w.ammo[1] = WEAPONS[1].start;
   w.ammo[9] = 100; // energía del escudo del Martillo (llena desde el principio)
+  if (starter > 1 && starter <= 9 && WEAPONS[starter]) {
+    w.owned[starter] = true;
+    w.ammo[starter] = WEAPONS[starter].start;
+    w.cur = starter;
+  }
   return w;
 }
 
@@ -184,7 +188,7 @@ export function updateWeapon(g, a, dt) {
     stopBeamSound(w); if (a._sh) a._sh.visible = false;
     return;
   }
-  const can = w.switchT <= 0 && g.state === 'playing' && !a.frozen;
+  const can = w.switchT <= 0 && g.state === 'playing' && !a.frozen && !a.challenge;
   const fire = a.in.fire && can, alt = a.in.alt && can;
   const altDown = alt && !w.prevAlt, altUp = !alt && w.prevAlt;
   w.prevAlt = alt;
@@ -292,6 +296,7 @@ export function updateWeapon(g, a, dt) {
         FX.flash(_hit, 0xff4fd8, 1.4, 0.3, 2);
         if (h.actor) {
           const was = h.actor.alive;
+          if (h.head) FX.shockwave(_hit, 0xff96ec, 1.15, .22);
           applyDamage(g, h.actor, w.insta ? 999 : h.head ? 140 : 70, a, 5, { head: h.head });
           if (h.head && was && h.actor.alive) { if (a.isPlayer) g.hud.toast('HEADSHOT!'); else bus.toActor(a, ['toast', 'HEADSHOT!']); } // si muere, lo anuncia onKill
         } else if (h.wall) FX.sparks(_hit, h.nx, h.ny, h.nz, 0xff4fd8, 12);
@@ -334,7 +339,7 @@ export function updateWeapon(g, a, dt) {
         if (!w.charging) { w.charging = true; w.charge = 0; if (a.isPlayer) audio.play('e_charge', { vol: 0.35, pitch: 0.8 }); }
         w.charge = Math.min(1.2, w.charge + dt);
         w.loaded = Math.max(1, Math.min(5, Math.floor(ammo[7]), 1 + Math.floor((w.charge / 1.2) * 5)));
-        if (!a.isPlayer && w.charge >= 0.7) w.charging = 'auto';
+        if (!a.isPlayer && !a.remote && w.charge >= 0.7) w.charging = 'auto';
       }
       if (w.charging && (!alt || w.charging === 'auto')) {
         const units = Math.max(1, w.loaded);
@@ -375,7 +380,7 @@ export function updateWeapon(g, a, dt) {
           w.charge = Math.min(1.2, w.charge + dt);
         }
         // el jugador suelta el botón; los robots sueltan solos tras 0.45 s de carga
-        if (w.charging && (!fire || (!a.isPlayer && w.charge >= 0.45))) {
+        if (w.charging && (!fire || (!a.isPlayer && !a.remote && w.charge >= 0.45))) {
           hammerStrike(g, a, dir, w.charge / 1.2);
           w.charging = false; w.charge = 0; w.cd = 0.6; w.swingT = 0.3;
         }
@@ -429,7 +434,7 @@ function fireBolt(g, a, dir, t) {
   } else { // cargado
     const cost = Math.min(w.ammo[1], 3 + Math.round(5 * t));
     w.ammo[1] -= cost; w.cd = 0.5;
-    spawnProj(g, { kind: 'bolt', pos: _mz, vel: _sd.clone().multiplyScalar(48), owner: a, dmg: 18 + 46 * t, r: 0.12 + 0.25 * t, life: 3, color: 0x7ff0ff, size: 0.8 + 1.4 * t, wid: 1 });
+    spawnProj(g, { kind: 'bolt', pos: _mz, vel: _sd.clone().multiplyScalar(48), owner: a, dmg: 18 + 46 * t, splashR: t >= .99 && cost === 8 ? 2.8 : 0, splashDmg: 18, kb: 4, r: 0.12 + 0.25 * t, life: 3, color: 0x7ff0ff, size: 0.8 + 1.4 * t, wid: 1 });
     sfx(a, 'laserLarge_003', 1, 1.1 - t * 0.3); kick(a, 1.2);
   }
 }

@@ -41,7 +41,7 @@ function aimInRange(g, p, range) {
 export const hud = {
   init() {
     for (const id of ['hud', 'vignette', 'dmgInd', 'scope', 'crosshair', 'chargeBar', 'loadedPips', 'hitmarker', 'timer', 'rank', 'fragsInfo', 'lblRank', 'lblFrags', 'feed', 'banner', 'bannerMain', 'bannerSub',
-      'toast', 'pickup', 'powerBox', 'powerT', 'hpNum', 'hpBar', 'arNum', 'arBar', 'weaponbar', 'ammoBox', 'wName', 'ammoNum', 'respawn', 'countdown', 'scoreboard', 'sbBody', 'lockhint',
+      'toast', 'pickup', 'powerBox', 'powerT', 'hpNum', 'hpBar', 'arNum', 'arBar', 'weaponbar', 'ammoBox', 'wName', 'ammoType', 'ammoNum', 'respawn', 'countdown', 'scoreboard', 'sbBody', 'lockhint',
       'teambar', 'modehud', 'msR', 'msB', 'msRi', 'msBi', 'mMid', 'markers', 'specmsg', 'netping', 'dmgNums', 'lowAmmo', 'scopeZoom', 'hbars']) el[id] = $(id);
     el.hbars.innerHTML = ''; hbPool.length = 0; hbShown = 0;
     el.dmgNums.innerHTML = ''; dnPool.length = 0;
@@ -247,6 +247,7 @@ export const hud = {
     // arma y munición
     const def = WEAPONS[w.cur];
     const a = w.ammo[w.cur];
+    setText('ammoType', def.ammoName);
     setText('wName', def.name.toUpperCase() + (def.noAmmo ? ' · SHIELD' : ''));
     setText('ammoNum', def.noAmmo ? Math.floor(a) + '%' : a >= 900 ? '∞' : String(Math.floor(a)));
     dmgOn = g.opts.dmgNums !== false;

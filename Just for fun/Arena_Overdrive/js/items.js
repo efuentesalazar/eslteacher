@@ -81,7 +81,7 @@ export function clearItems(g) {
 // ¿Este objeto existe en la partida actual? (Instagib: sin cofres ni armas; Último en pie: solo cofres, salud y escudo)
 function allowed(g, kind, wid) {
   const instagib = g.mutators && g.mutators.instagib, lms = g.mode && g.mode.id === 'lms';
-  if (kind === 'weapon') return !instagib || !!g.cfg.english; // los puestos de arma pasan a ser cofres
+  if (kind === 'weapon') return !instagib || !!g.cfg.english; // en Instagib educativo sólo contienen XP
   if (kind === 'ammo' && (instagib || lms)) return false;
   if (kind === 'power' && lms) return false;
   if (kind === 'ammo') {
@@ -182,7 +182,7 @@ function openChest(g, it, a) {
   chestAnim(it, 'Open', true);
   audio.play('e_chest_open', { pos: it.pos, vol: 0.9 });
   FX.flash(it.pos, CHEST_COLOR, 2.4, 0.3, 2);
-  if(g.mutators.instagib){ it.closeAt = 1; return; }
+  if (g.mutators.instagib) { it.closeAt = 1; return; }
   const wid = rollLoot();
   it.loot = spawnLoose(g, wid, it.x, it.y, it.z, { chest: it, readyAt: RISE_T, life: LOOT_LIFE });
   if (wid === 10 && g.state === 'playing') {
@@ -324,6 +324,7 @@ function updateLoose(g, it, dt) {
   if (g.state !== 'playing' || it.age < it.readyAt) return;
   for (const a of g.actors) {
     if (!a.alive) continue;
+    if (g.english && it.chest && it.age < 2 && a !== it.chest.opener) continue;
     if (Math.abs(a.pos.y - it.y) < 1.6 && Math.hypot(a.pos.x - it.x, a.pos.z - it.z) < 1.5) {
       if (tryPickup(g, a, it)) {
         stat(g, it.drop ? 'dropsTaken' : 'lootTaken'); stat(g, a.isPlayer ? 'byPlayer' : 'byBot');
@@ -433,7 +434,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 // Devuelve [cadena de estados de los objetos fijos, lista de armas sueltas]
 export function netItemsState(g) {
   let str = '';
-  for (const it of g.fixedItems || []) str += it.kind === 'chest' ? (it.state === 'ready' ? 'r' : it.state === 'open' ? 'o' : 'c') : it.active ? '1' : '0';
+  for (const it of g.fixedItems || []) str += it.kind === 'chest' ? (it.reserved ? 'q' : it.state === 'ready' ? 'r' : it.state === 'open' ? 'o' : 'c') : it.active ? '1' : '0';
   const loose = [];
   for (const it of g.items) if (it.loose) loose.push([it.nid, it.wid, r2(it.x), r2(it.y), r2(it.z), it.drop ? 1 : 0, it.chest ? g.fixedItems.indexOf(it.chest) : -1, r2(it.age), it.life, it.readyAt]);
   return [str, loose];
@@ -446,7 +447,7 @@ export function netApplyItems(g, str, loose) {
     if (it.kind === 'chest') {
       if (it.cs === c) continue;
       it.cs = c;
-      if (c === 'r') { it.state = 'ready'; it.active = true; chestAnim(it, 'Idle_Closed'); }
+      if (c === 'r' || c === 'q') { it.state = 'ready'; it.active = c === 'r'; chestAnim(it, 'Idle_Closed'); }
       else if (c === 'o') { it.state = 'open'; it.active = false; chestAnim(it, 'Open', true); }
       else { it.state = 'closed'; it.active = false; chestAnim(it, 'Close', true); }
     } else {

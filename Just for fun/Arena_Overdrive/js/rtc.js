@@ -104,7 +104,7 @@ export class HostSocket {
     }
     if (this.peers.size >= this.max) return;
     const pc = new RTCPeerConnection(ICE);
-    const peer = { key: p.from, oid: p.oid, name: cleanName(p.name), pc, dc: null, id: 0, joined: false, answer: null, gone: false, t: 0, dis: 0 };
+    const peer = { key: p.from, oid: p.oid, name: cleanName(p.name), kit: p.kit, pc, dc: null, id: 0, joined: false, answer: null, gone: false, t: 0, dis: 0 };
     this.peers.set(p.from, peer);
     pc.ondatachannel = (e) => this._wire(peer, e.channel);
     pc.onconnectionstatechange = () => {
@@ -130,7 +130,7 @@ export class HostSocket {
       this.byId.set(peer.id, peer);
       try { dc.send(JSON.stringify({ t: 'welcome', id: peer.id, role: 'client', name: peer.name })); } catch (e) { return; } // primero el welcome, luego el join
       peer.joined = true;
-      this._emit(peer.id + '|' + JSON.stringify({ t: 'join', id: peer.id, name: peer.name }));
+      this._emit(peer.id + '|' + JSON.stringify({ t: 'join', id: peer.id, name: peer.name, kit: peer.kit }));
     };
     dc.onmessage = (e) => { if (peer.joined && typeof e.data === 'string' && e.data.length < 65536) this._emit(peer.id + '|' + e.data); };
     dc.onclose = () => this._drop(peer);
@@ -161,7 +161,8 @@ export class HostSocket {
 
 // ---------------------------------------------------------------- cliente
 export class ClientSocket {
-  constructor(sig, hostKey, name) {
+  constructor(sig, hostKey, name, kit) {
+    this.kit = kit;
     this.sig = sig; sig.client = this; this.hostKey = hostKey; this.name = name;
     this.readyState = 0; this.oid = rnd();
     this.pc = null; this.dc = null; this.answered = false; this.offerSdp = '';
@@ -186,7 +187,7 @@ export class ClientSocket {
     let n = 0; // si el anfitrión aún no escuchaba, se repite la oferta
     this.resend = setInterval(() => { if (this.answered || this.readyState !== 0 || ++n > 3) { clearInterval(this.resend); return; } this._sendOffer(); }, 3000);
   }
-  _sendOffer() { this.sig.send(this.hostKey, { kind: 'offer', oid: this.oid, name: this.name, sdp: this.offerSdp }); }
+  _sendOffer() { this.sig.send(this.hostKey, { kind: 'offer', oid: this.oid, name: this.name, kit: this.kit, sdp: this.offerSdp }); }
   _onSignal(p) {
     if (p.kind !== 'answer' || p.oid !== this.oid || p.from !== this.hostKey || this.answered || this.readyState === 3) return;
     this.answered = true;

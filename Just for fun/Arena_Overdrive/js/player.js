@@ -45,6 +45,12 @@ export function updatePlayer(g, a, dt) {
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
 
+  // Buffer de salto y tolerancia al borde: el salto responde aunque la pulsación
+  // llegue unas décimas antes de tocar el suelo o justo después de salir de un borde.
+  if (locked && input.pressed.has('Space')) a.jumpBuffer = 0.14;
+  else a.jumpBuffer = Math.max(0, (a.jumpBuffer || 0) - dt);
+  a.coyote = a.onGround ? 0.11 : Math.max(0, (a.coyote || 0) - dt);
+
   // Correr: Shift mantenido (teclado) o mantener el joystick táctil hacia adelante más de 3 s.
   // Solo hacia adelante, de pie y sin la mira con zoom; se corta al soltar, agacharse o frenar.
   if (locked && input.moveY > 0.6) a.fwdHold = (a.fwdHold || 0) + dt; else a.fwdHold = 0;
@@ -54,7 +60,14 @@ export function updatePlayer(g, a, dt) {
 
   if (locked) {
     setCrouch(a, input.key('KeyC') || input.key('ControlLeft'));
-    if (input.key('Space') && a.onGround && !a.crouch) { jumped = true; a.vel.y = 9; a.onGround = false; audio.play('e_jump', { vol: 0.5 }); }
+    if (a.jumpBuffer > 0 && (a.onGround || a.coyote > 0) && !a.crouch) {
+      jumped = true;
+      a.vel.y = 9; a.onGround = false; a.jumpBuffer = 0; a.coyote = 0; a.jumpCut = true;
+      audio.play('e_jump', { vol: 0.5 });
+    }
+    // Tocar y soltar produce un salto corto; mantener la tecla conserva toda la altura.
+    if (a.jumpCut && !input.key('Space') && a.vel.y > 5.2) { a.vel.y = 5.2; a.jumpCut = false; }
+    if (a.vel.y <= 0 || a.onGround) a.jumpCut = false;
     // esquive (doble toque) y esquive de pared
     for (const code of input.dodgeTap) {
       const [f, r] = DODGE_DIR[code];
@@ -86,14 +99,14 @@ export function updatePlayer(g, a, dt) {
       let id = a.w.pending || a.w.cur;
       for (let k = 0; k < NUM_WEAPONS; k++) { id = ((id - 1 + dir + NUM_WEAPONS) % NUM_WEAPONS) + 1; if (a.w.owned[id]) { selectWeapon(a, id); break; } }
     }
-    a.in.fire = input.mouse[0]; a.in.alt = input.mouse[2];
+    a.in.fire = !g.english?.quiz && input.mouse[0]; a.in.alt = !g.english?.quiz && input.mouse[2];
     a.in.tlThrow = input.pressed.has('KeyE'); a.in.tlGo = input.pressed.has('KeyF'); // teletransportador (si el modo lo permite)
   } else { a.in.fire = a.in.alt = false; a.in.tlThrow = a.in.tlGo = false; if (!a.frozen) setCrouch(a, false); }
 
   if (g.autoSwitch) { selectWeapon(a, g.autoSwitch); g.autoSwitch = 0; }
   const vyBefore = a.vel.y, wasGround = a.onGround;
   stepActor(a, dt, locked ? wx : 0, locked ? wz : 0, 9.5 * RUN * (g.map?.def.speed || 1));
-  if (locked) g.english?.move(dt,fw,st,jumped);
+  if (locked) g.english?.move(dt, fw, st, jumped);
   // pasos y aterrizaje (sonidos de earshot)
   if (a.onGround && !wasGround && vyBefore < -6) audio.play('e_land', { vol: Math.min(0.9, -vyBefore / 20), pitch: 1.1 });
   const sp = Math.hypot(a.vel.x, a.vel.z);

@@ -3,10 +3,11 @@
 // del mundo 20 veces por segundo, más eventos puntuales (muertes, efectos, sonidos, avisos).
 //
 // Mensajes (JSON). El servidor solo retransmite: al anfitrión le llega "<idCliente>|<json>" y él envía "<destino>|<json>".
-//  cliente -> anfitrión: join/leave (los genera el servidor), in (posición + botones, 30/s), ping, resp (reaparecer)
+//  cliente -> anfitrión: join/leave (los genera el servidor), in (posición + botones, 30/s), ping, resp, answer, order
 //  anfitrión -> clientes: lobby, start, roster, s (foto, 20/s), ev (eventos), pong, tolobby
 //  eventos ("ev"): fx, snd, pn (proyectil nuevo), feed, ban, toast, pick, hit, hurt, cd, say, ann, spawn, tp (teletransporte forzado), kb, end
 //  foto: "md" = estado del modo (banderas / puntos de control), solo cuando cambia (y una vez por segundo)
+import { loadout } from './loadout.js';
 import * as THREE from 'three';
 import { bus } from './netbus.js';
 import * as FX from './effects.js';
@@ -71,6 +72,8 @@ export const net = {
 
   // ---------- conexión ----------
   async fetchInfo() {
+    // El sitio estático usa salas WebRTC. Solo el servidor LAN sirve /api/info.
+    if (location.pathname.includes('/Arena_Overdrive/')) return null;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null, to = setTimeout(() => { if (ctl) ctl.abort(); }, 2000);
     try { const r = await fetch('/api/info', { cache: 'no-store', signal: ctl ? ctl.signal : undefined }); const j = await r.json(); this.info = j && j.ok ? j : null; } catch (e) { this.info = null; }
     clearTimeout(to);
@@ -89,7 +92,7 @@ export const net = {
       const fail = (msg) => { if (settled) return; settled = true; try { ws.close(); } catch (e) { /* ya cerrado */ } reject(new Error(msg)); };
       try { ws = fake ? this.socketFactory(role, name) : new WebSocket(this.wsUrl()); } catch (e) { reject(new Error(fake ? (e.message || 'Could not connect.') : NEED_PYTHON)); return; }
       const timer = fake ? setTimeout(() => fail('Could not connect to the host of this room.'), 14000) : setTimeout(() => fail('Could not reach the game server. ' + NEED_PYTHON), 7000);
-      ws.onopen = () => { if (!fake) ws.send(JSON.stringify({ t: role === 'host' ? 'host' : 'join', name })); };
+      ws.onopen = () => { if (!fake) ws.send(JSON.stringify({ t: role === 'host' ? 'host' : 'join', name, kit: loadout(this.g.opts) })); };
       ws.onerror = (e) => { if (!settled) { clearTimeout(timer); fail((fake && e && e.message) || NEED_PYTHON); } };
       ws.onclose = () => {
         if (!settled) { clearTimeout(timer); fail('The connection was closed.'); return; }
@@ -111,8 +114,8 @@ export const net = {
   async host(name) {
     const m = await this.connect('host', name);
     this.role = 'host'; this.myId = m.id; this.name = name; this.peers = new Map(); this.inMatch = false;
-    this.cfg = loadNetCfg();
-    this.players = [{ id: 0, name, team: 1, host: true }];
+    this.cfg = { ...loadNetCfg(), english: false };
+    this.players = [{ id: 0, name, team: 1, host: true, ...loadout(this.g.opts) }];
     this.rebalance();
     this.lobbyBroadcast();
   },
@@ -187,20 +190,36 @@ export const net = {
     let m; try { m = JSON.parse(raw.slice(i + 1)); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
-      case 'join': this.hostJoin(id, m.name); break;
+      case 'join': this.hostJoin(id, m.name, m.kit); break;
+      case 'kit': {
+        const player = this.players.find(p => p.id === id);
+        if (player && !this.inMatch) {
+          Object.assign(player, loadout(m.kit));
+          this.lobbyBroadcast();
+        }
+        break;
+      }
       case 'leave': this.hostLeave(id); break;
       case 'in': this.hostInput(id, m); break;
+      case 'answer':
+      case 'order': {
+        const a = this.inMatch && this.actorById(id);
+        if (!a?.remote || !this.g.english) break;
+        if (m.t === 'answer') this.g.english.answer(a, m.id, m.index);
+        else this.g.english.recordOrder(a, m.action, m.key);
+        break;
+      }
       case 'ping': this.send(id, { t: 'pong', ts: m.ts }); break;
       case 'vote': if (this.onVote) this.onVote(id, m.m); break;
       case 'resp': { const a = this.actorById(id); if (a && a.remote) a.respReq = true; break; }
     }
   },
 
-  hostJoin(id, rawName) {
+  hostJoin(id, rawName, kit) {
     if (this.peers.has(id)) return;
     const name = this.uniqueName(rawName);
     const team = TEAM_MODES.includes(this.cfg.mode) ? this.smallerTeam() : 1;
-    this.players.push({ id, name, team });
+    this.players.push({ id, name, team, ...loadout(kit) });
     this.peers.set(id, { id, name, seen: new Set(), inGame: false });
     const g = this.g;
     if (this.inMatch && g.state !== 'ended') this.lateJoin(id);
@@ -210,7 +229,7 @@ export const net = {
   lateJoin(id) {
     const g = this.g, pl = this.players.find((p) => p.id === id);
     if (g.mode.teams) { const n = [0, 0]; for (const a of g.actors) if (a.team === 0 || a.team === 1) n[a.team]++; pl.team = n[0] <= n[1] ? 0 : 1; }
-    const a = this.api.addRemote({ id, name: pl.name, team: pl.team });
+    const a = this.api.addRemote(pl);
     const entry = this.rosterEntry(a, g.actors.indexOf(a));
     const peer = this.peers.get(id); peer.inGame = true; peer.seen = new Set();
     this.send(id, { t: 'start', cfg: this.matchCfg(g), roster: this.makeRoster(g), fresh: false });
@@ -249,14 +268,14 @@ export const net = {
   },
 
   // ---------- anfitrión: empezar partida ----------
-  matchCfg(g) { const c = g.cfg; return { mode: c.mode, map: c.map, diff: c.diff, limit: c.limit, timeLimit: c.timeLimit, mut: c.mut || { instagib: false, lowGrav: false } }; },
-  rosterEntry(a, i) { return { id: a.id, n: a.name, c: a.color, t: a.team, mi: (((i - 1) % 7) + 7) % 7, h: a.isPlayer || a.remote ? 1 : 0 }; },
+  matchCfg(g) { const c = g.cfg; return { english: !!c.english, mode: c.mode, map: c.map, diff: c.diff, limit: c.limit, timeLimit: c.timeLimit, mut: c.mut || { instagib: false, lowGrav: false } }; },
+  rosterEntry(a, i) { return { id: a.id, n: a.name, c: a.color, t: a.team, mi: a.suitId ?? (((i - 1) % 7) + 7) % 7, h: a.isPlayer || a.remote ? 1 : 0 }; },
   makeRoster(g) { return g.actors.map((a, i) => this.rosterEntry(a, i)); },
 
   hostStart() {
     if (this.role !== 'host' || this.inMatch) return;
     const c = this.cfg;
-    this.api.startHostMatch({ mode: c.mode, map: c.map, bots: c.bots, diff: c.diff, limit: c.limit, timeLimit: c.timeLimit, mut: { ...c.mut }, humans: this.players.map((p) => ({ id: p.id, name: p.name, team: p.team })) });
+    this.api.startHostMatch({ english: !!c.english, mode: c.mode, map: c.map, bots: c.bots, diff: c.diff, limit: c.limit, timeLimit: c.timeLimit, mut: { ...c.mut }, humans: this.players.map((p) => ({ id: p.id, name: p.name, team: p.team, ...loadout(p) })) });
   },
   // Se llama ANTES de crear a los jugadores en la partida: activa la captura de efectos y eventos
   hostMatchStarting(g) {
@@ -427,7 +446,7 @@ export const net = {
       if (r.length > 14) { a.health = r[13]; a.armor = r[14]; a.hpNet = true; } else a.hpNet = false; // anfitrión antiguo: sin barras de vida
       if (a === g.player) continue;
       const b = a.buf || (a.buf = []);
-      b.push({ t: m.ts, x: r[1], y: r[2], z: r[3], yaw: r[4], pit: r[5], fl: r[6], vx: r[10], vz: r[11] });
+      b.push({ t: m.ts, x: r[1], y: r[2], z: r[3], yaw: r[4], pit: r[5], fl: r[6], weapon: r[7], vx: r[10], vz: r[11] });
       if (b.length > 16) b.shift();
     }
     // marcador y estado de la partida
@@ -503,6 +522,7 @@ export const net = {
       }
       case 'ban': hud.banner(e[1], e[2], e[3]); break;
       case 'toast': hud.toast(e[1]); break;
+      case 'english': g.english?.receive(...e.slice(1)); break;
       case 'pick': hud.pickup(e[1], e[2]); break;
       case 'hit': hud.hitMarker(!!e[1], !!e[2]); if (e[3] > 0) hud.damageNumber(e[3], !!e[1], e[4], e[5]); audio.play(e[1] ? 'e_headshot' : 'e_hitmarker', { vol: e[1] ? 0.7 : 0.9 }); break;
       case 'hurt': hud.hurt(e[1], e[2] >= 0 ? this.actorById(e[2]) : null, p); audio.play('e_hurt', { vol: 0.9 }); break;
@@ -634,6 +654,7 @@ export const net = {
       a.crouch = !!(fl & 2); a.in.fire = !!(fl & 4); a.in.alt = !!(fl & 8); a.onGround = !!(fl & 16);
       a.ddUntil = fl & 32 ? g.time + 1 : 0; a.protUntil = fl & 128 ? g.time + 0.3 : 0;
       a.vel.x = s1.vx; a.vel.z = s1.vz;
+      a.w.cur = (u > 0.5 ? s1 : s0).weapon || 1;
       if (fl & 64 && a.alive) {
         const m = FX.shieldMesh(a); shieldPlane(a); m.position.copy(shieldVecs.center); _a.copy(shieldVecs.center).add(shieldVecs.normal); m.lookAt(_a); m.visible = true;
       } else if (a._sh && a._sh.visible) a._sh.visible = false;

@@ -4,6 +4,7 @@ import { renderBoard } from './hud.js';
 import { MODES, MODE_LIST } from './modes/index.js';
 import { MAPS, mapsForMode, getMapDef } from './maps/index.js';
 import { net } from './net.js';
+import { initArmory } from './armory.js';
 
 const KEY = 'arenaOverdrive.opts.v1';
 export const DEFAULTS = {
@@ -26,12 +27,18 @@ const opt = (v, t, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${t}</
 export const menu = {
   current: 'loading', prev: 'title',
   show(name) {
+    document.querySelectorAll('.en-active').forEach(b => { b.hidden = !this.game?.english?.report; });
+    if ($('en-bank').open) $('en-bank').close();
+    if ($('armory').open) $('armory').close('cancel');
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('show'));
     if (name) $('screen-' + name).classList.add('show');
     this.current = name;
+    this.refreshKit?.();
   },
   init(g, h) {
+    this.game = g;
     const o = g.opts;
+    this.refreshKit = initArmory(g, net, saveOpts);
     const go = (name) => { audio.ui('e_menu_move'); this.prev = this.current; this.show(name); };
     $('btn-play').onclick = () => go('setup');
     $('btn-options').onclick = () => go('options');

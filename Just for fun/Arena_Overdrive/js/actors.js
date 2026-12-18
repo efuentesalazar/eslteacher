@@ -45,10 +45,11 @@ export function spawnActor(g, a) {
   const s = chooseSpawn(g, a);
   a.pos.set(s.x, s.y + 0.02, s.z); a.vel.set(0, 0, 0);
   a.yaw = s.yaw; a.pitch = 0; a.crouch = false; a.height = 1.8; a.camOff = 0;
+  a.jumpBuffer = 0; a.coyote = 0; a.jumpCut = false;
   a.health = 100; a.armor = 0; a.alive = true; a.onGround = false;
   a.ddUntil = 0; a.protUntil = g.time + 2; a.wallDodged = false; a.dodgeCd = 0; a.padCd = 0; a.padFlight = false;
   a.killer = null; a.lastHitBy = null; a.carrying = null;
-  a.w = newWeaponState(g);
+  a.w = newWeaponState(g, a.starter);
   a.in.fire = a.in.alt = false;
   const c = new THREE.Vector3(s.x, s.y + 1, s.z);
   FX.flash(c, a.color, 3, 0.4, 1.5);

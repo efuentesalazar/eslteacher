@@ -1,4 +1,5 @@
 // ARENA OVERDRIVE · punto de entrada: escena, bucle principal y flujo de la partida
+import { loadout } from './loadout.js';
 import * as THREE from 'three';
 import { loadAssets, assets, fallbackBox } from './assets.js';
 import { audio } from './audio.js';
@@ -27,8 +28,8 @@ import { rooms } from './rooms.js';
 import { touch, TOUCH } from './touch.js';
 import { updateMotionFx } from './motionfx.js';
 import { updateTrajectory } from './trajectory.js';
-
 import { initEnglish, EnglishMatch } from './english.js';
+
 const g = {
   opts: loadOpts(), actors: [], projectiles: [], items: [], player: null, time: 0, state: 'loading', paused: false,
   cfg: { bots: 5, diff: 'normal', diffIdx: 1, limit: 15, timeLimit: 8, mode: 'tct', map: 'nucleo' }, diff: DIFF.normal,
@@ -37,6 +38,13 @@ const g = {
 };
 window.__arena = g; // útil para depurar desde la consola
 
+function showPilot(player) {
+  const [name, color] = BOT_ROSTER[player.suitId] || BOT_ROSTER[0];
+  const label = document.getElementById('pilotName');
+  label.textContent = name;
+  label.style.borderColor = '#' + color.toString(16).padStart(6, '0');
+}
+
 let renderer, camera, vm, sun, hemi, last = 0, curFov = 90, flyT = 0, sbT = 0, sbOn = false, specPrev = false;
 const canvas = document.getElementById('c');
 
@@ -44,7 +52,10 @@ const canvas = document.getElementById('c');
 async function boot() {
   if (window.__mobile) { menu.show('mobile'); return; }
   const bar = document.getElementById('loadbar'), txt = document.getElementById('loadtxt');
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !TOUCH && g.opts.quality !== 'low', powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   g.renderer = renderer; g.scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(75, 1, 0.05, 1000); camera.rotation.order = 'YXZ';
@@ -99,6 +110,11 @@ function resize() {
 function applyQuality() {
   const hi = g.opts.quality !== 'low' && !TOUCH; // en táctil no hay sombras (rendimiento)
   renderer.shadowMap.enabled = hi; sun.castShadow = hi;
+  for (const m of Object.values(g.map?.mats || {})) {
+    if (m.isMeshPhongMaterial && m.bumpScale > 0 && m.userData.relief === undefined)
+      m.userData.relief = !!m.bumpMap;
+    if (m.userData.relief) m.bumpMap = hi ? m.map : null;
+  }
   g.scene.traverse((o) => { if (o.material) { const m = Array.isArray(o.material) ? o.material : [o.material]; m.forEach((x) => { x.needsUpdate = true; }); } });
   resize();
 }
@@ -127,7 +143,8 @@ function loadMap(id) {
 
 // ---------------- Partida ----------------
 function clearMatch() {
-  g.english?.finish(); g.english = null;
+  g.english?.finish();
+  g.english = null;
   for (const a of g.actors) if (a.mesh) removeBotVisual(g, a);
   g.actors = []; g.player = null;
   clearProjectiles(g); FX.clearEffects(); clearModeObjs(g);
@@ -155,6 +172,7 @@ function assignTeamsNet() {
 }
 function makeRemote(h) {
   const a = makeActor(g, h.id, h.name, humanColor(h.id), false);
+  Object.assign(a, loadout(h));
   a.remote = true; a.team = h.team === 0 ? 0 : 1; a.netVel0 = new THREE.Vector3(); a.hist = [];
   return a;
 }
@@ -175,6 +193,8 @@ function startMatch(cfg) {
   createItems(g);
   if (humans) net.hostMatchStarting(g);
   g.player = makeActor(g, 0, humans ? humans[0].name : 'You', 0x7dff4a, true); g.actors.push(g.player);
+  Object.assign(g.player, loadout(humans ? humans[0] : g.opts));
+  g.autoSwitch = 0;
   let nBots = cfg.bots;
   if (humans) {
     g.player.team = humans[0].team === 0 ? 0 : 1;
@@ -190,8 +210,9 @@ function startMatch(cfg) {
   g.actors.forEach((b, i) => { if (!b.isPlayer) createBotVisual(g, b, i - 1); });
   g.mode.setup(g);
   for (const a of g.actors) { spawnActor(g, a); a.frozen = true; a.protUntil = 0; }
-  if (cfg.english && !humans) g.english = new EnglishMatch(g);
   g.state = 'countdown'; g.countdownT = 4.6; g.cdShown = 5; g.cdHideAt = 0; g.paused = false; g.specTarget = null;
+  if (cfg.english) g.english = new EnglishMatch(g);
+  showPilot(g.player);
   hud.show(true); menu.show(null);
   hud.banner(g.mode.name.toUpperCase(), def.name + (g.mutators.instagib ? ' · INSTAGIB' : '') + (g.mutators.lowGrav ? ' · LOW GRAVITY' : ''), '#28e8ff');
   if (g.mode.teams) hud.toast('Team ' + teamOf(g.player.team).name.toUpperCase());
@@ -233,6 +254,7 @@ function addNetView(e) { // jugador o robot que se ve en un cliente (sin simulac
 function removeActorById(id) {
   const i = g.actors.findIndex((a) => a.id === id); if (i < 0) return;
   const a = g.actors[i];
+  g.english?.disconnect(a);
   a.alive = false; if (a.mesh) removeBotVisual(g, a);
   if (a._sh) a._sh.visible = false;
   g.actors.splice(i, 1);
@@ -260,13 +282,15 @@ function startClientMatch(m) {
   createItems(g);
   for (const e of m.roster) {
     if (e.id === net.myId) {
-      const a = makeActor(g, e.id, e.n, e.c, true); a.team = e.t; g.player = a; g.actors.push(a);
+      const a = makeActor(g, e.id, e.n, e.c, true); a.team = e.t; a.suitId = e.mi; g.player = a; g.actors.push(a);
     } else addNetView(e);
   }
   if (!g.player) { net.leave(); toTitleMsg('Could not join the match.'); return; }
   g.mode.setup(g); // banderas, puntos de control, vidas: el estado llega en cada foto
   net.ep = 0; net.reqWeapon = 0; net.kn = 0; net.off = null;
   g.state = m.fresh ? 'countdown' : 'playing'; g.countdownT = 0; g.cdShown = 5; g.cdHideAt = 0; g.paused = false; g.specTarget = null;
+  if (cfg.english) g.english = new EnglishMatch(g);
+  showPilot(g.player);
   hud.show(true); menu.show(null);
   hud.banner(g.mode.name.toUpperCase(), def.name + (g.mutators.instagib ? ' · INSTAGIB' : '') + (g.mutators.lowGrav ? ' · LOW GRAVITY' : ''), '#28e8ff');
   if (g.mode.teams) hud.toast('Team ' + teamOf(g.player.team).name.toUpperCase());
@@ -295,6 +319,7 @@ const netApi = {
     a.respawnAt = g.time + 0.5; a.deadAt = -99;
     if (g.mode.id === 'lms') { const late = g.state !== 'countdown'; a.lives = late ? 0 : g.cfg.limit; a.out = late; } // Último en pie: quien llega tarde mira
     g.actors.push(a);
+    g.english?.report?.register(a);
     createBotVisual(g, a, g.actors.length - 2);
     return a;
   },
@@ -539,12 +564,15 @@ try {
 // Simulación + interfaz de un cuadro (sin dibujar). En un cliente en red la simulación la hace net.clientTick.
 function tick(dt) {
   const inMatch = g.state === 'countdown' || g.state === 'playing' || g.state === 'ended';
-  const running = inMatch && !g.paused && !(g.english?.quiz && g.state === 'playing');
+  const running = inMatch && !g.paused && !(g.english?.quiz && !net.role && g.state === 'playing');
   if (running) {
     if (net.role === 'client') net.clientTick(g, dt);
     else {
       const n = Math.ceil(dt / (1 / 60)), h = dt / n;
-      for (let i = 0; i < n; i++) { simStep(h); if (g.english?.quiz) break; }
+      for (let i = 0; i < n; i++) {
+        simStep(h);
+        if (g.english?.quiz && !net.role) break;
+      }
     }
     for (const a of g.actors) if (a.mesh) updateBotVisual(g, a, dt);
     if (net.role && g.state === 'playing') for (const a of g.actors) if (!a.isPlayer) updateMotionFx(g, a, dt); // pasos, saltos y aterrizajes de los demás
@@ -556,8 +584,8 @@ function tick(dt) {
   updateCamera(dt);
   updateTrajectory(g);
   if (inMatch && g.player) {
-    vm.update(g, dt);
     g.english?.tick(dt);
+    vm.update(g, dt);
     hud.update(g, dt);
     hud.lockHint(!input.locked && !g.paused && g.state !== 'ended' && menu.current !== 'pause');
     const p = g.player;
@@ -578,6 +606,7 @@ ${TOUCH ? 'Tap' : 'Click'} to switch robot` : '');
 
 function render() {
   const inMatch = g.state === 'countdown' || g.state === 'playing' || g.state === 'ended';
+  if (g.state === 'menu' && menu.current === 'title') return;
   renderer.autoClear = true;
   renderer.render(g.scene, camera);
   if (inMatch && g.player && g.player.alive && !g.player.w.zoom) {

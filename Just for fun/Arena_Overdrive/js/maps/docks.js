@@ -1,3 +1,4 @@
+import { gasGiant } from './landscape.js';
 // Mapa "Orbital Docks": estación espacial con dos hangares en espejo, un núcleo central y muelles laterales sobre el vacío
 import * as THREE from 'three';
 import { cbox, ctrim, crate, wallSeg, rngOf, flipZ, ramp, plateau } from './kit.js';
@@ -53,11 +54,8 @@ export const docks = {
   build(b) {
     b.killY(-25, 'fell into the void');
     // planeta gigante y anillo de fondo (visuales)
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 16), new THREE.MeshBasicMaterial({ color: 0xff6a3a, fog: false }));
-    planet.position.set(-120, 60, -420); b.add(planet);
-    const band = new THREE.Mesh(new THREE.TorusGeometry(190, 6, 4, 48), new THREE.MeshBasicMaterial({ color: 0xffd0a0, fog: false }));
-    band.position.copy(planet.position); band.rotation.x = Math.PI / 2.3; b.add(band);
-    const moon = new THREE.Mesh(new THREE.SphereGeometry(30, 16, 12), new THREE.MeshBasicMaterial({ color: 0x6ad0ff, fog: false }));
+    gasGiant(b);
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(30, 40, 32), new THREE.MeshLambertMaterial({ color: 0x92abc1, fog: false }));
     moon.position.set(260, 120, -300); b.add(moon);
     // estructuras lejanas de la estación
     const rnd = rngOf(53);

@@ -1,3 +1,4 @@
+import { skyline } from './landscape.js';
 // Mapa "Núcleo Orbital": arena de cajas con plataforma central, alas laterales y pasarelas (ampliado x3: 210 x 210 m)
 import * as THREE from 'three';
 import { scaledBuilder, padFlightTime } from './common.js';
@@ -14,22 +15,22 @@ export const nucleo = {
   scale: 3, // mapa ampliado x3: los bots ajustan sus alcances
   fly: { r: 150, h: 70, ty: 4 },
   palette: {
-    floor: { a: 0x1d2740, b: 0x243253, line: 0x33476f, edge: 0x0c1226, bolt: 0x5a7cc0 },
-    wall: { a: 0x171d33, b: 0x1e2644, line: 0x2e3a63, bolt: 0x3b4a7a, edge: 0x080c1a },
-    metal: { a: 0x2b3042, b: 0x3a4260, edge: 0x161a28, bolt: 0x6b7599 },
+    floor: { a: 0x37465b, b: 0x43566a, line: 0x33476f, edge: 0x0c1226, bolt: 0x5a7cc0 },
+    wall: { a: 0x243348, b: 0x364963, line: 0x2e3a63, bolt: 0x3b4a7a, edge: 0x080c1a },
+    metal: { a: 0x485466, b: 0x66758a, edge: 0x161a28, bolt: 0x6b7599 },
     crate: { a: 0xb8541c, b: 0xd96a24, edge: 0x6a2c0c },
     hazard: { a: 0xe6b800, b: 0x15151a },
-    neon: [0x28e8ff, 0xff2fd0, 0xff9a1f],
+    neon: [0x16cfff, 0xff5218, 0xffab32],
   },
   theme: {
     sky: {
       stops: [[0, '#02030a'], [0.5, '#0a0e24'], [1, '#1b0f33']],
       glows: [[200, 200, 220, 'rgba(255,0,170,0.16)'], [700, 150, 260, 'rgba(0,200,255,0.14)'], [520, 330, 200, 'rgba(120,60,255,0.16)']],
-      stars: 900,
+      orbital: true, stars: 1450,
     },
-    fog: { color: 0x0a0e24, density: 0.0017 },
-    hemi: { sky: 0x8fa8ff, ground: 0x231638, intensity: 1.25 },
-    sun: { color: 0xffffff, intensity: 1.35, pos: [30, 60, 20], size: 95 },
+    fog: { color: 0x526584, density: 0.0046 },
+    hemi: { sky: 0xbcdbff, ground: 0x897990, intensity: 2.15 },
+    sun: { color: 0xffe0b9, intensity: 2.35, pos: [65, 84, 42], size: 95 },
   },
 
   build(b) {
@@ -48,10 +49,36 @@ export const nucleo = {
       trim(c, -H - 0.02, y, -H, -H + 0.1, y + 0.25, H); trim(c, H - 0.1, y, -H, H + 0.02, y + 0.25, H);
     }
 
+    skyline(b);
+    // Silueta exterior y señalización de los cuatro sectores, fuera de las rutas.
+    for (let i=0; i<4; i++) {
+      const angle = i*Math.PI/2;
+      const board = document.createElement('canvas');
+      board.width=1024; board.height=256;
+      const ctx=board.getContext('2d');
+      ctx.fillStyle='#101b2d'; ctx.fillRect(0,0,1024,256);
+      ctx.fillStyle=i%2 ? '#ff7837' : '#38ddff';
+      ctx.fillRect(0,0,280,256);
+      ctx.font='italic 900 108px Arial'; ctx.fillText('ORBITAL',326,133);
+      ctx.fillStyle='#d5e7f8'; ctx.font='bold 48px Arial'; ctx.fillText('C O R E    /    S E C T O R',334,203);
+      ctx.fillStyle='#091427'; ctx.font='italic 900 184px Arial'; ctx.fillText('0'+(i+1),30,197);
+      const texture = new THREE.CanvasTexture(board);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(24,6),mat);
+      sign.rotation.y=angle;
+      sign.position.set(-104.85*Math.sin(angle),14.6,-104.85*Math.cos(angle));
+      sign.userData.disposeMaterials=[mat]; sign.userData.ownedTexture=texture;
+      b.add(sign);
+    }
+
     // ---- Plataforma central (3 m) con escaleras en los cuatro lados ----
     solid('metal', -18, 0, -18, 18, 3, 18);
     vis('hazard', -18.02, 0, -18.02, 18.02, 0.3, 18.02);
-    trim('trimC', -18.03, 2.8, -18.03, 18.03, 3.0, 18.03);
+    for (const side of [-18,18]) {
+      trim('trimC', -18.05,2.83,side-.06,18.05,3.01,side+.06);
+      trim('trimC', side-.06,2.83,-17.94,side+.06,3.01,17.94);
+    }
     R.stairsZ('metal', 18, 1, -4, 4, 0, 3, 4.8, 6); R.stairsZ('metal', -18, -1, -4, 4, 0, 3, 4.8, 6);
     R.stairsX('metal', 18, 1, -4, 4, 0, 3, 4.8, 6); R.stairsX('metal', -18, -1, -4, 4, 0, 3, 4.8, 6);
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -61,6 +88,30 @@ export const nucleo = {
     }
     vis('hazard', -3.6, 3, -3.6, 3.6, 3.04, 3.6);
     trim('trimM', -2.7, 3.04, -2.7, 2.7, 3.08, 2.7);
+
+    // Reactor holográfico decorativo en el suelo central: anillos luminosos en movimiento,
+    // sin colisión para no cerrar las rutas ni interferir con los disparos.
+    const reactor = new THREE.Group(); reactor.position.set(0, 3.19, 0);
+    const reactorMats = [
+      new THREE.MeshBasicMaterial({ color: 0x28e8ff, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xff2fd0, transparent: true, opacity: 0.68, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.64, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    ];
+    const reactorRings = [
+      new THREE.Mesh(new THREE.TorusGeometry(4.8, 0.11, 8, 96), reactorMats[0]),
+      new THREE.Mesh(new THREE.TorusGeometry(3.65, 0.075, 8, 80), reactorMats[1]),
+      new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.055, 8, 64), reactorMats[2]),
+    ];
+    reactorRings.forEach((ring, i) => { ring.rotation.x = Math.PI / 2; ring.position.y = i * 0.012; reactor.add(ring); });
+    const core = new THREE.Mesh(new THREE.CircleGeometry(1.05, 40), new THREE.MeshBasicMaterial({ color: 0x28e8ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    core.rotation.x = -Math.PI / 2; core.position.y = 0.015; reactor.add(core);
+    reactor.userData.disposeMaterials = [...reactorMats, core.material];
+    b.add(reactor);
+    b.updaters.push((time) => {
+      reactor.rotation.y = time * 0.12;
+      reactorMats.forEach((mat, i) => { mat.opacity = 0.52 + Math.sin(time * 2.4 + i * 1.7) * 0.2; });
+      core.material.opacity = 0.09 + (Math.sin(time * 3) + 1) * 0.055;
+    });
 
     // ---- Alas laterales (plataformas a 4 m con escalera hacia el centro) ----
     const wingPads = [];

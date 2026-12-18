@@ -5,7 +5,7 @@ import { audio } from './audio.js';
 import { rayWorld, rayAABB, lineOfSight } from './physics.js';
 import { applyDamage, explode } from './combat.js';
 import { aimDir, rand } from './util.js';
-import { makeGelMesh, makeDiscMesh, makeMissileMesh, makeBeaconMesh } from './weapons/models.js';
+import { makeRound, makeGelMesh, makeDiscMesh, makeMissileMesh, makeBeaconMesh } from './weapons/models.js';
 import { bus } from './netbus.js';
 
 const spriteMats = {};
@@ -15,7 +15,10 @@ const _n = { axis: -1, sign: 0 };
 const _h = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Vector3();
 
 // Cada tipo con modelo propio (además del brillo de sprite)
-const MESH = { gel: makeGelMesh, gelbig: makeGelMesh, disc: makeDiscMesh, discx: makeDiscMesh, warhead: makeMissileMesh, beacon: makeBeaconMesh };
+const MESH = {
+  bolt: () => makeRound('bolt'), shard: () => makeRound('shard'), slug: () => makeRound('slug'),
+  orb: () => makeRound('orb'), grenade: () => makeRound('grenade'), rocket: () => makeMissileMesh(true),
+  gel: makeGelMesh, gelbig: makeGelMesh, disc: makeDiscMesh, discx: makeDiscMesh, warhead: makeMissileMesh, beacon: makeBeaconMesh };
 
 function getSprite(scene, color) {
   let m = spriteMats[color];
@@ -104,8 +107,13 @@ function bigBoom(g, p, at) {
 
 function detonate(g, p, at, nx = 0, ny = 1, nz = 0) {
   switch (p.kind) {
+    case 'bolt':
+      FX.shockwave(at, p.color, p.splashR, .25);
+      explode(g, at, p.owner, p.splashR, p.splashDmg, p.wid, { kb:p.kb, color:p.color, colors:[0xffffff,0x39dfff,0x419aff] });
+      break;
     case 'gel': gelSplash(g, p, at); break;
     case 'gelbig': {
+      FX.shockwave(at, p.color, p.splashR, .34);
       gelSplash(g, p, at);
       const n = p.kids || 5;
       for (let i = 0; i < n; i++) {
@@ -118,6 +126,7 @@ function detonate(g, p, at, nx = 0, ny = 1, nz = 0) {
     case 'warhead': bigBoom(g, p, at); break;
     case 'discx': explode(g, at, p.owner, p.splashR, p.splashDmg, p.wid, { kb: p.kb, color: 0xffb02e, colors: [0xffd23a, 0xff6a2a, 0xffffff, 0x555566], sfx: 'explosionCrunch_001' }); break;
     default: {
+      if (p.kind === 'rocket') FX.shockwave(at, 0xffb339, p.splashR, .32);
       const o = p.kind === 'grenade' ? { color: 0xff4fd8, colors: [0xff4fd8, 0xffffff, 0x9a2fff], sfx: 'explosionCrunch_001' } : {};
       explode(g, at, p.owner, p.splashR, p.splashDmg, p.wid, { kb: p.kb, ...o });
     }
@@ -191,15 +200,42 @@ function steer(g, p, dt) {
   p.vel.copy(_s).multiplyScalar(sp);
 }
 
+function chainOrb(g, p, first, hit) {
+  let next = null, best = 36;
+  for (const a of g.actors) {
+    if (!a.alive || a === first || a === p.owner || a.protUntil > g.time || a.w?.shield) continue;
+    if (g.mode.teams && a.team === p.owner.team) continue;
+    _c.copy(a.pos); _c.y += a.height * .55;
+    const distance = hit.distanceToSquared(_c);
+    if (distance >= best || !lineOfSight(hit.x, hit.y, hit.z, _c.x, _c.y, _c.z)) continue;
+    best = distance; next = a; _s.copy(_c);
+  }
+  if (!next) return;
+  FX.beam(hit, _s, p.color, .09, .19);
+  FX.sparks(_s, 0, 1, 0, p.color, 6);
+  applyDamage(g, next, 14, p.owner, p.wid);
+}
+
 // Animación de cada tipo de proyectil (estela, giro, pulso). La usan la simulación y los clientes en red.
 function animate(p, dt) {
+  if (p.kind === 'bolt' || p.kind === 'shard' || p.kind === 'slug' || p.kind === 'rocket')
+    p.mesh.lookAt(_a.copy(p.pos).add(p.vel));
   switch (p.kind) {
+    case 'orb':
+      p.mesh.rotation.set(p.age * 9, p.age * 6, p.age * 3);
+      p.sprite.scale.setScalar(p.size * (1 + .18 * Math.sin(p.age * 25)));
+      break;
+    case 'bolt':
+      p.trailT -= dt;
+      if (p.trailT <= 0) { p.trailT = .035; FX.trail(p.pos, p.color, p.size * .12, .13); }
+      break;
     case 'rocket':
       p.trailT -= dt;
       if (p.trailT <= 0) { p.trailT = 0.025; FX.trail(p.pos, Math.random() < 0.5 ? 0xff9a1f : 0xaaaaaa, 0.22, 0.4); }
       p.sprite.scale.setScalar(p.size * (0.9 + Math.random() * 0.25));
       break;
     case 'grenade':
+      p.mesh.rotation.set(p.age * 8, p.age * 4, 0);
       p.sprite.scale.setScalar(p.size * (1 + 0.3 * Math.sin(p.age * 20)));
       break;
     case 'slug':
@@ -280,7 +316,7 @@ export function updateProjectiles(g, dt) {
     let ta = -1, who = null;
     if (!p.noActor) {
       for (const a of g.actors) {
-        if (!a.alive || (a === p.owner && p.age < p.safe)) continue;
+        if (!a.alive || a === p.pierced || (a === p.owner && p.age < p.safe)) continue;
         const r = a.radius + p.r, q = a.pos;
         const t = rayAABB(p.pos.x, p.pos.y, p.pos.z, dx, dy, dz, q.x - r, q.y - p.r, q.z - r, q.x + r, q.y + a.height + p.r, q.z + r, len, null);
         if (t >= 0 && (ta < 0 || t < ta)) { ta = t; who = a; }
@@ -290,7 +326,14 @@ export function updateProjectiles(g, dt) {
       _h.set(p.pos.x + dx * ta, p.pos.y + dy * ta, p.pos.z + dz * ta);
       if (p.dmg > 0) {
         const head = !!p.headMul && _h.y > who.pos.y + who.height * 0.8;
-        applyDamage(g, who, head ? p.dmg * p.headMul : p.dmg, p.owner, p.wid, { head });
+        const hit = applyDamage(g, who, head ? p.dmg * p.headMul : p.dmg, p.owner, p.wid, { head });
+        if (hit && p.kind === 'orb') chainOrb(g, p, who, _h);
+        if (hit && p.kind === 'slug' && !p.pierced) {
+          p.pierced = who; p.dmg *= .55;
+          p.pos.copy(_h); p.mesh.position.copy(_h); p.sprite.position.copy(_h);
+          FX.sparks(_h, dx, dy, dz, p.color, 5);
+          continue;
+        }
       }
       if (p.splashR > 0) detonate(g, p, _h, -dx, -dy, -dz);
       else { FX.sparks(_h, -dx, -dy, -dz, p.color, 6); FX.flash(_h, p.color, 0.8, 0.12, 1); }
@@ -325,6 +368,7 @@ export function updateProjectiles(g, dt) {
         p.pos.set(_h.x + nx * 0.06, _h.y + ny * 0.06, _h.z + nz * 0.06);
         p.bounces--;
         if (p.kind === 'disc') {
+          p.dmg = Math.min(36, p.dmg + 4);
           FX.sparks(_h, nx, ny, nz, 0xffd23a, 7); FX.flash(_h, 0xffd23a, 0.6, 0.1, 1);
           audio.play('e_w_ricochet', { pos: p.pos, vol: 0.7, pitch: 0.9 + Math.random() * 0.3 });
         } else {

@@ -1,3 +1,4 @@
+import { cliff } from './landscape.js';
 // Mapa "Torres del Cielo": islas flotantes en un cielo de atardecer, unidas por puentes angostos y almohadillas (ampliado x3: 180 x 180 m)
 import * as THREE from 'three';
 import { padFlightTime } from './common.js';
@@ -42,8 +43,7 @@ export const torres = {
     const island = (cx, cz, h, y, deep = true) => {
       S('floor', cx - h, y - 1.4, cz - h, cx + h, y, cz + h);
       T('C', cx - h - 0.03, y - 0.45, cz - h - 0.03, cx + h + 0.03, y - 0.2, cz + h + 0.03);
-      const lv = deep ? [[0.8, -3.4, -1.4], [0.55, -6, -3.4], [0.32, -10, -6], [0.14, -15, -10]] : [[0.8, -3.4, -1.4], [0.5, -5.6, -3.4], [0.22, -8, -5.6]];
-      for (const [k, y0, y1] of lv) V('stone', cx - h * k, y + y0, cz - h * k, cx + h * k, y + y1, cz + h * k);
+      cliff(b, cx, y, cz, h, deep ? 16 : 9);
     };
     island(0, 0, 27, 8);          // plaza central
     island(0, 0, 9, 16, false);   // cima

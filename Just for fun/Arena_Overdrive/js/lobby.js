@@ -79,6 +79,7 @@ export const lobby = {
 
   // ---- controles del anfitrión ----
   buildHostControls() {
+    $('lb-english').onchange = (e) => net.setCfg({ english: e.target.value === 'english' });
     const sm = $('lb-mode'), sp = $('lb-map'), sb = $('lb-bots'), sd = $('lb-diff'), sl = $('lb-limit'), st = $('lb-time');
     sm.onchange = () => {
       const m = MODES[sm.value], maps = mapsForMode(m.id);
@@ -95,6 +96,8 @@ export const lobby = {
   },
   syncHostControls() {
     const c = net.cfg, m = MODES[c.mode] || MODES.tct;
+    $('lb-english').value = c.english ? 'english' : 'classic';
+    $('lb-english').closest('.en-config').querySelector('.en-details').hidden = !c.english;
     $('lb-mode').innerHTML = MODE_LIST.map((id) => (NET_MODES.includes(id) ? opt(id, MODES[id].name, id === c.mode) : opt(id, MODES[id].name + ' (coming soon)', false, true))).join('');
     $('lb-map').innerHTML = mapsForMode(c.mode).map((x) => opt(x.id, x.name, x.id === c.map)).join('');
     $('lb-bots').innerHTML = Array.from({ length: 11 }, (_, i) => opt(i, i === 0 ? 'None' : i, i === c.bots)).join('');
@@ -107,6 +110,7 @@ export const lobby = {
   // ---- pintar la sala ----
   refresh() {
     if (menu.current !== 'lobby') return;
+    menu.refreshKit?.();
     if (rooms.inRoom) { rooms.renderLobby(); return; }
     const host = net.role === 'host', c = net.cfg, m = MODES[c.mode] || MODES.tct;
     $('lobby-title').textContent = host ? 'HOSTING A GAME' : 'WAITING FOR THE HOST';
@@ -150,6 +154,7 @@ export const lobby = {
       $('lobby-view-cfg').innerHTML = `<b>Mode</b> ${esc(m.name)}<br><b>Map</b> ${esc(getMapDef(c.map).name)}<br><b>Robots</b> ${bots}<br><b>Difficulty</b> ${esc(DIFFS[c.diff] || c.diff)}<br><b>${esc(m.limit.label)}</b> ${esc(c.limit)} ${esc(m.limit.unit)}<br><b>Time</b> ${esc(c.timeLimit)} min<br><b>Mutators</b> ${esc(mut)}`;
     }
     $('btn-lobby-start').classList.toggle('hidden', !host);
-    $('lobby-msg').textContent = host ? (ps.length < 2 ? 'Waiting for other players… (you can also start now and play with robots)' : '') : 'The match starts when the host presses START.';
+    $('lobby-msg').textContent = host ? (ps.length < 2 ? 'Waiting for other players… (you can also start now and play with robots)' : '') :
+      c.english ? 'English Mode · R to replay, H for text. Answer with 1–3 to resume firing. Results saved by host.' : 'The match starts when the host presses START.';
   },
 };

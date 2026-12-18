@@ -1,5 +1,6 @@
 // Mapa "Refinería Magma": complejo industrial con fosos de lava, torre central y pasarelas (ampliado x3: 216 x 168 m)
 import { scaledBuilder, padFlightTime } from './common.js';
+import * as THREE from 'three';
 
 export const refineria = {
   id: 'refineria',
@@ -146,9 +147,19 @@ export const refineria = {
     // puntos de control
     b.point('A', -97.5, 4, 0); b.point('B', 0, 7, 0); b.point('C', 97.5, 1.5, 0);
     // tuberías gigantes aéreas (solo visuales)
+    const steel=new THREE.MeshPhongMaterial({color:0x827269,specular:0x908579,shininess:23});
+    const copper=new THREE.MeshPhongMaterial({color:0xb4552c,specular:0xda9454,shininess:34});
+    const pipes=new THREE.InstancedMesh(new THREE.CylinderGeometry(.7,.7,216,24),steel,4);
+    const joints=new THREE.InstancedMesh(new THREE.CylinderGeometry(.87,.87,.39,24),copper,36);
+    const matrix=new THREE.Matrix4().makeRotationZ(Math.PI/2);
+    let pipe=0, joint=0;
     for (const z of [-60, -30, 30, 60]) {
-      b.vis('metal', -108, 14, z - 0.7, 108, 15.4, z + 0.7);
-      for (let x = -96; x <= 96; x += 24) b.vis('O', x - 0.2, 13.9, z - 0.8, x + 0.2, 15.5, z + 0.8);
+      pipes.setMatrixAt(pipe++,matrix.setPosition(0,14.7,z));
+      for(let x=-96;x<=96;x+=24) joints.setMatrixAt(joint++,matrix.setPosition(x,14.7,z));
+    }
+    for(const part of [pipes,joints]) {
+      part.castShadow=part.receiveShadow=true;
+      part.userData.disposeMaterials=[part.material]; b.add(part);
     }
   },
 };

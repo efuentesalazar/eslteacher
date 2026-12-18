@@ -1,6 +1,6 @@
 // Robots enemigos: visual (modelo con animación) e inteligencia artificial
 import * as THREE from 'three';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { sentinel } from './sentinels.js';
 import { rand, gauss, angDiff, clamp, DEG } from './util.js';
 import { lineOfSight, groundHeightAt } from './physics.js';
 import { nav, nearestNode, findPath } from './nav.js';
@@ -37,49 +37,15 @@ function nameSprite(name, color) {
 
 export function createBotVisual(g, b, idx) {
   const holder = new THREE.Group();
-  const src = g.assets.models['bot' + (idx % 7)];
-  const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(b.color), g.mode && g.mode.teams ? 0.72 : 0.42);
-  if (src) {
-    const model = SkeletonUtils.clone(src.scene);
-    model.traverse((o) => {
-      if (o.isMesh) {
-        // material Lambert propio (el original puede no tener iluminación) teñido con el color del robot
-        o.material = new THREE.MeshLambertMaterial({ map: o.material.map, color: tint, emissive: new THREE.Color(b.color).multiplyScalar(0.1) });
-        o.castShadow = true;
-      }
-    });
-    const box = new THREE.Box3().setFromObject(model);
-    const s = 1.8 / Math.max(0.01, box.max.y - box.min.y);
-    model.scale.setScalar(s); model.position.y = -box.min.y * s;
-    holder.add(model);
-    b.mixer = new THREE.AnimationMixer(model);
-    b.actions = {};
-    for (const clip of src.animations) b.actions[clip.name] = b.mixer.clipAction(clip);
-    b.curAnim = null;
-    playAnim(b, 'idle');
-  } else {
-    const m = new THREE.MeshLambertMaterial({ color: b.color });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.4), m); body.position.y = 1.1;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), m); head.position.y = 1.65;
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.35), m); legs.position.y = 0.35;
-    holder.add(body, head, legs);
-  }
+  const named = BOT_ROSTER.findIndex(([name]) => name === b.name);
+  b.suit = sentinel(g,b,b.suitId ?? (b.remote || b.human || named < 0 ? idx : named));
+  holder.add(b.suit.root);
   const tag = nameSprite(b.name, b.color); tag.position.y = 2.25; holder.add(tag);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: FX.glowTexture(), color: 0xb04bff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   glow.scale.setScalar(3); glow.position.y = 1; glow.visible = false; holder.add(glow);
   b.glow = glow; b.tag = tag;
   g.scene.add(holder);
   b.mesh = holder;
-}
-
-function playAnim(b, name) {
-  if (b.curAnim === name || !b.actions) return;
-  const next = b.actions[name];
-  if (!next) return;
-  next.reset().fadeIn(0.15).play();
-  const prev = b.actions[b.curAnim];
-  if (prev) prev.fadeOut(0.15);
-  b.curAnim = name;
 }
 
 export function updateBotVisual(g, b, dt) {
@@ -92,10 +58,7 @@ export function updateBotVisual(g, b, dt) {
     m.position.copy(b.vp);
   } else m.position.set(b.pos.x, b.pos.y, b.pos.z);
   m.rotation.y = b.yaw + Math.PI;
-  const sp = Math.hypot(b.vel.x, b.vel.z);
-  const shooting = (b.in.fire || b.in.alt) && sp < 1.5;
-  playAnim(b, shooting ? 'holding-right-shoot' : sp > 6.5 ? 'sprint' : sp > 0.7 ? 'walk' : 'idle');
-  if (b.mixer) b.mixer.update(dt * (b.curAnim === 'walk' ? clamp(sp / 4, 0.6, 1.6) : 1));
+  b.suit.pose(dt);
   const carry = !!b.carrying;
   b.glow.visible = b.ddUntil > g.time || carry;
   if (carry) b.glow.material.color.setHex(teamOf(b.carrying.team).color); else b.glow.material.color.setHex(0xb04bff);
@@ -103,7 +66,10 @@ export function updateBotVisual(g, b, dt) {
 }
 
 export function removeBotVisual(g, b) {
-  if (b.mesh) { g.scene.remove(b.mesh); b.mesh = null; b.mixer = null; b.actions = null; }
+  if (!b.mesh) return;
+  g.scene.remove(b.mesh);
+  b.suit.dispose(); b.tag.material.map.dispose(); b.tag.material.dispose(); b.glow.material.dispose();
+  b.suit = b.mesh = b.tag = b.glow = null;
 }
 
 // ---------- IA ----------
