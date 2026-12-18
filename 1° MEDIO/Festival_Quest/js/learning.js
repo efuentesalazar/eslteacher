@@ -118,7 +118,7 @@ export function createQuiz({prepItem, shuffle, openModal, closeModal, esc, sfx, 
         const dots = round.map((_,j)=>`<i class="${j < index ? (results[j] ? 'ok':'no') : j === index ? 'cur':''}"></i>`).join('');
         const options = it.opts.map((o,j)=>`<button class="opt" data-j="${j}"><strong>${'ABCD'[j]}</strong> ${esc(o)}</button>`).join('');
         openModal(`<h2>${esc(practice ? 'Second chance' : opt.title)}</h2>
-          <div class="${reading ? 'reading':'solo'}">${passage}<section class="qcard study">
+          <div class="quiz-body ${reading ? 'reading':'solo'}">${passage}<section class="qcard study">
           <div class="progress">${dots}</div><span class="tag">${index+1} / ${round.length} · ${SKILLS[it.k]}</span>
           <div class="q">${it.q}</div>
           ${writing ? `<form id="writeTag"><label for="tagText">Write the short tag. Use contractions for negatives.</label>

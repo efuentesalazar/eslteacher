@@ -149,6 +149,14 @@ body.touch #stick i{left:38px;top:38px;width:50px;height:50px}
 #quality,.studyBtn{border:1px solid #b7a6ce;background:#faf6ff;color:#482471;font:inherit;font-weight:800;border-radius:10px;padding:7px 10px;cursor:pointer}
 #quality{font-size:15px;margin:8px}
 #mbox,.text{touch-action:pan-y;overscroll-behavior:contain}
+/* Keep the heading outside the area scrolled to a hint or the Next button. */
+#mbox:has(> .quiz-body){display:flex;flex-direction:column;overflow:hidden;max-height:min(94dvh,100dvh - 28px)}
+#mbox:has(> .quiz-body)>h2{flex:none;margin-bottom:10px}
+#mbox>.quiz-body{min-height:0;width:100%;overflow-y:auto;overscroll-behavior:contain;grid-auto-rows:max-content;padding:5px;scroll-padding:5px}
+@media(max-width:760px),(max-height:520px){
+ #mbox:has(> .quiz-body)>h2{font-size:20px;line-height:1.2;margin:0 5px 6px}
+ #mbox:has(> .quiz-body){padding:12px 11px;max-height:calc(100dvh - 28px)}
+}
 .solo{max-width:690px;margin:auto}
 .study{min-width:0}
 .study .tag{background:#543079}
