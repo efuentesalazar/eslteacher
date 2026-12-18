@@ -1,0 +1,12 @@
+.en-grid{display:grid;grid-template-columns: minmax(245px,1fr) minmax(320px,1.55fr);gap:22px}
+.enroll [data-results]{max-height:48vh;overflow:auto;display:grid;gap:6px;margin-top:8px}
+.enroll [data-results] button{border:1px solid var(--line);background:#10132a;color:#fff;border-radius:12px;text-align:left;padding:10px;cursor:pointer}
+.enroll [data-results] button[aria-pressed=true],.enroll [data-results] button:hover{background:#193c50;border-color:#66cddd}
+.enroll [data-editor]{min-width:0;background:#1b1f38;padding:15px;border-radius:14px}
+.enroll [data-editor] h3{margin-top:0}
+.enroll .en-record{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid #ffffff24;padding:9px 0}
+.enroll [data-pin]:not(:empty){padding:12px;background:#183c32;color:#95ffd6;margin:10px 0}
+.enroll .rf-fields{grid-template-columns:1fr 1fr;margin:10px 0}
+.enroll [data-retire]{color:#ffbfc4}
+.enroll[aria-busy=true] form{pointer-events:none;opacity:.65}
+@media(max-width:720px){.en-grid{grid-template-columns:1fr}.enroll [data-results]{max-height:180px}}
