@@ -140,7 +140,11 @@ function hostEnd() {
 function onMsg(ev, d) {
   if (ev === 'p') return remoteMove(d);
   if (ev === 'claim' || ev === 'ans' || ev === 'hello') { if (S.host) hostHandle(ev, d); return; }
-  if (ev === 'start') { if (S.host) return; S.topic = d.topic; S.orbs = d.orbs; S.scores = d.scores || {}; beginGame(d.left); drawOrbs(); return; }
+  if (ev === 'start') { if (S.host) return; S.topic = d.topic; S.orbs = d.orbs; S.scores = d.scores || {}; if(S.phase==='game'){
+      // A late join broadcasts state to everyone. Keep open questions intact.
+      S.endAt=Date.now()+d.left; drawOrbs(); drawBoard(); checkLock();
+    } else beginGame(d.left);
+    return; }
   if (ev === 'orbs') { S.orbs = d.orbs; drawOrbs(); checkLock(); return; }
   if (ev === 'scores') { S.scores = d.scores; drawBoard(); return; }
   if (ev === 'end') { S.scores = d.scores; endGame(); return; }
@@ -223,7 +227,7 @@ function checkLock() {
 async function ask(o) {
   S.asking = true; S.pending = null;
   const q = makeQuestion(o.t);
-  const r = await runQuiz([q], { title: `✨ Memory crystal · ${TOPICS[o.t]}`, topic: o.t, fast: true, voice: false });
+  const r = await runQuiz([q], { title: `✨ Memory crystal · ${TOPICS[o.t]}`, topic: o.t, online: true, fast: true, voice: false });
   closeModal(); S.asking = false;
   const ok = r.results[0];
   C.stat(o.t, ok); C.save();

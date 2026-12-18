@@ -44,4 +44,7 @@ export function toggleSound() {
   if (A.music) { if (A.on) { A.music.volume = A.vol.music; A.music.play().catch(() => {}); } else A.music.pause(); }
   return A.on;
 }
+export function duckMusic(active) {
+  if(A.music) A.music.muted=active;
+}
 export const soundOn = () => A.on;

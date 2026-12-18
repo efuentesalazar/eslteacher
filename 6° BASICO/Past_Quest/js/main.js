@@ -33,6 +33,7 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize); resize();
 
 /* ---------- save ---------- */
+import { setup, recover, report, notebook } from './learning.js';
 const KEY = 'pastquest-6b-v1';
 const DEFAULT_LOOK = { sex: 'f', outfit: 'Ranger', alt: false, hair: 'Hair_SimpleParted', hairColor: 0x5a2a0a, skin: 1 };
 let SAVE = { name: '', look: { ...DEFAULT_LOOK }, ch: 1, guide: {}, done: {}, read: {}, scrolls: {}, stars: 0, stats: {}, spanish: true };
@@ -43,6 +44,7 @@ const fluido = crearFluido({ renderer, juego: 'past-quest', sol: () => sun, maxP
 function applyQuality() { fluido.fijarPiso(SAVE.low ? NIVEL_BAJO : 0); }
 applyQuality();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(SAVE)); } catch (e) {} };
+setup(SAVE,save);
 function stat(topic, ok) { const s = SAVE.stats[topic] || (SAVE.stats[topic] = [0, 0]); s[1]++; if (ok) s[0]++; }
 const TOPIC_OF = q => q._topic;
 
@@ -156,7 +158,10 @@ function updateScrolls() {
 
 /* ---------- input ---------- */
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
+  if (UI.open && !dialogVisible()) return;
+  if (e.target.tagName === 'INPUT' || (e.target.closest('button,summary') && (e.code==='Enter'||e.code==='Space'))) return;
+  if (e.repeat && ['Enter','KeyE','Escape'].includes(e.code)) return;
+  if (e.code==='KeyR' && !UI.open) { cam.yaw=P.face-Math.PI; cam.pitch=.35; cam.dist=6.5; }
   keys[e.code] = true;
   if (MODE !== 'story' && MODE !== 'online') return;
   if (e.code === 'KeyE' || e.code === 'Enter') { if (dialogVisible()) dialog.first?.click(); else if (!UI.open) interact(); }
@@ -174,6 +179,7 @@ canvas.addEventListener('pointermove', e => {
   drag.x = e.clientX; drag.y = e.clientY;
 });
 canvas.addEventListener('pointerup', () => drag = null);
+canvas.addEventListener('lostpointercapture',()=>{drag=null});
 canvas.addEventListener('wheel', e => { cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.004, 3, 11); }, { passive: true });
 // touch joystick
 const stick = { x: 0, y: 0, id: null };
@@ -181,6 +187,13 @@ const sEl = $('#stick'), kEl = $('#knob');
 sEl.addEventListener('pointerdown', e => { stick.id = e.pointerId; sEl.setPointerCapture(e.pointerId); moveStick(e); initAudio(); });
 sEl.addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); });
 const endStick = () => { stick.id = null; stick.x = stick.y = 0; kEl.style.left = kEl.style.top = '40px'; };
+function releaseControls(){
+  for(const key in keys) keys[key]=false;
+  drag=null; endStick();
+}
+addEventListener('blur',releaseControls);
+addEventListener('pagehide',()=>{if(MODE==='story'&&!battle){SAVE.pos=[P.pos.x,P.pos.z];save()}});
+sEl.addEventListener('lostpointercapture',endStick);
 sEl.addEventListener('pointerup', endStick); sEl.addEventListener('pointercancel', endStick);
 function moveStick(e) {
   const r = sEl.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
@@ -225,11 +238,12 @@ function updatePlayer(dt) {
   player.update(dt);
 }
 
+const cameraFocus=new THREE.Vector3(), cameraOffset=new THREE.Vector3();
 function updateCamera(dt) {
-  const tgt = P.pos.clone(); tgt.y += 1.5;
+  const tgt = cameraFocus.copy(P.pos); tgt.y += 1.5;
   cam.target.lerp(tgt, 1 - Math.exp(-dt * 10));
   const cp = Math.cos(cam.pitch);
-  const off = new THREE.Vector3(Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp).multiplyScalar(cam.dist);
+  const off = cameraOffset.set(Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp).multiplyScalar(cam.dist);
   camera.position.copy(cam.target).add(off);
   if (camera.position.y < 0.6) camera.position.y = 0.6;
   camera.lookAt(cam.target);
@@ -330,12 +344,13 @@ async function talkGuide(d) {
     if (r === 'L') await showLesson(ch.topic);
     return;
   }
+  if (SAVE.pendingReading?.ch===d.ch) return completeChapter(d.ch,SAVE.pendingReading.points);
   if (!SAVE.read[d.ch]) {
-    await dialog(d.name, `Wonderful! Everybody remembers now. I found this… <b>${esc(READINGS[d.ch].title)}</b>. Read it and answer the questions.`, 'Lee el texto y responde las preguntas (necesitas 3 correctas).');
+    await dialog(d.name, `Wonderful! Everybody remembers now. I found this… <b>${esc(READINGS[d.ch].title)}</b>. Read it, then listen, speak through your choices and write to restore the last memory.`, 'Lee el texto y responde las preguntas (necesitas 3 correctas).');
     const r = await showReading(READINGS[d.ch], SAVE.name);
     r.results.forEach(ok => stat('read', ok));
     closeModal();
-    if (r.ok >= 3) { SAVE.stars += r.ok; save(); await completeChapter(d.ch); }
+    if (r.ok >= 3) { await completeChapter(d.ch,r.ok); }
     else { sfx('jingle_lose'); await dialog(d.name, `You got ${r.ok}/${r.total}. Let's read it again, slowly. You can do it!`, 'Obtuviste menos de 3. Léelo de nuevo con calma, ¡tú puedes!'); }
     return;
   }
@@ -357,7 +372,7 @@ async function talkVillager(d) {
 async function challenge(d, practice) {
   const n = npcs[d.id];
   const qs = makeSet(d.topic, 4); qs.forEach(q => q._topic = d.topic);
-  const res = await runQuiz(qs, { title: `${d.name} · ${LESSONS[d.topic].title}`, onAnswer: (ok, q) => stat(q._topic, ok) });
+  const res = await runQuiz(qs, { title: `${d.name} · ${LESSONS[d.topic].title}`, review: practice, onAnswer: (ok, q) => { if(!practice) stat(q._topic, ok); } });
   closeModal();
   if (res.ok >= 3) {
     SAVE.stars += res.ok;
@@ -377,7 +392,11 @@ async function challenge(d, practice) {
   hud();
 }
 
-async function completeChapter(ch) {
+async function completeChapter(ch,points) {
+  SAVE.pendingReading={ch,points}; save();
+  await recover(ch);
+  SAVE.stars+=points;
+  delete SAVE.pendingReading;
   SAVE.read[ch] = 1; SAVE.ch = Math.max(SAVE.ch, ch + 1); save();
   sfx('jingle_chapter'); voice('level_up');
   if (ch === 3) world.setBridge(1);
@@ -397,11 +416,12 @@ async function completeChapter(ch) {
 /* ---------- boss battle ---------- */
 async function talkBoss(d) {
   if (SAVE.done.mortimer) {
+    if (SAVE.pendingReading?.ch===6) return completeChapter(6,SAVE.pendingReading.points);
     if (!SAVE.read[6]) {
       await dialog('Mortimer', 'Please… read my letter. I want to say something.', 'Lee la carta de Mortimer.');
       const r = await showReading(READINGS[6], SAVE.name); closeModal();
       r.results.forEach(ok => stat('read', ok));
-      if (r.ok >= 3) { SAVE.stars += r.ok; await completeChapter(6); }
+      if (r.ok >= 3) { await completeChapter(6,r.ok); }
       else await dialog('Mortimer', `You got ${r.ok}/${r.total}. Please read it again…`, 'Léelo otra vez.');
     } else await dialog('Mortimer', 'Thank you for being my friend. See you in Willowbrook!', '');
     return;
@@ -485,7 +505,7 @@ async function ending() {
       <div class="es">¡Felicitaciones, ${esc(SAVE.name || 'explorer')}! Completaste Past Quest. Puedes seguir explorando, juntar los pergaminos que falten o practicar con los aldeanos.</div>
       <p style="font-size:18px">⭐ Total stars: <b>${SAVE.stars}</b> · 📜 Scrolls: <b>${Object.keys(SAVE.scrolls).length}/36</b></p>
       ${progressHTML()}
-      <div class="row"><button class="btn" id="eok">Celebrate! 🎶</button></div>`, { close: false });
+      ${report(SAVE)}<div class="row"><button class="btn" id="eok">Celebrate! 🎶</button></div>`, { close: false });
     box.querySelector('#eok').onclick = () => { closeModal(); res(); };
   });
   banner('Past Quest', 'The End');
@@ -493,6 +513,7 @@ async function ending() {
 
 /* ---------- HUD ---------- */
 function objective() {
+  if(MODE==='story' && SAVE.pendingReading) return 'Return to '+esc(SAVE.pendingReading.ch===6?'Mortimer':guideOf(SAVE.pendingReading.ch).name)+' to finish your memory.';
   if (MODE !== 'story') return '';
   if (battle) return 'Answer correctly to defeat Mortimer!';
   const c = Math.min(SAVE.ch, 6), g = guideOf(c), ch = CHAPTERS[c - 1];
@@ -612,7 +633,7 @@ function openBook(tab = 'grammar') {
       const all = Object.values(SCROLLS).flat();
       bk.innerHTML = `<div class="es">Junta los 📜 pergaminos del mundo para completar tu libro de verbos. Tienes ${Object.keys(SAVE.scrolls).length}/36.</div><div class="verbs">${all.map(v => SAVE.scrolls[v] ? `<div><b>${v} → ${past(v)}</b>${VERB_ES[v] || ''} · ${isIrr(v) ? 'irregular' : 'regular'}</div>` : `<div class="lock"><b>???</b>Chapter ${Object.keys(SCROLLS).find(k => SCROLLS[k].includes(v))}</div>`).join('')}</div>`;
     }
-    if (t === 'progress') bk.innerHTML = progressHTML();
+    if (t === 'progress') { bk.innerHTML = progressHTML(); notebook(bk,SAVE,()=>openBook('progress')); }
     box.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { sfx('page'); render(b.dataset.t); });
   };
   render(tab);
@@ -637,7 +658,7 @@ function openMap() {
 function openPause() {
   if (MODE === 'online') return Online.menu();
   const box = modal(`<h2>☰ Menu</h2><div class="maplist">
-    <button id="p-res">▶ Resume / Continuar</button>
+    <button id="p-res">▶ Resume / Continuar · R resets the camera</button>
     <button id="p-es">🇨🇱 Spanish help: <b>${UI.spanish ? 'ON' : 'OFF'}</b></button>
     <button id="p-gq">⚙️ Graphics: <b>${SAVE.low ? 'LOW (fast)' : 'AUTO'}</b></button>
     <button id="p-av">🧑 Change my explorer</button>
@@ -648,7 +669,7 @@ function openPause() {
   box.querySelector('#p-gq').onclick = () => { SAVE.low = !SAVE.low; save(); applyQuality(); closeModal(); openPause(); };
   box.querySelector('#p-av').onclick = () => { closeModal(); openCreator('story'); };
   box.querySelector('#p-ti').onclick = () => { SAVE.pos = [P.pos.x, P.pos.z]; save(); goTitle(); };
-  box.querySelector('#p-rs').onclick = () => { if (confirm('Delete all progress? / ¿Borrar todo el progreso?')) { localStorage.removeItem(KEY); location.reload(); } };
+  box.querySelector('#p-rs').onclick = () => { if (confirm('Delete all progress? / ¿Borrar todo el progreso?')) { MODE='loading'; localStorage.removeItem(KEY); location.reload(); } };
 }
 function teacherGuide() {
   modal(`<h2>🍎 Guía docente</h2>
@@ -656,7 +677,7 @@ function teacherGuide() {
   <table class="results"><tr><th>Capítulo</th><th>Contenido</th><th>Lectura</th></tr>
   ${CHAPTERS.map(c => `<tr><td>${c.id}. ${esc(c.title)}</td><td>${esc(LESSONS[c.topic].title)}</td><td>${esc(READINGS[c.id].title)}</td></tr>`).join('')}</table>
   <h3>Cómo funciona</h3>
-  <ul><li>Cada capítulo: guía (lección breve en español) → 3–4 personajes con 4 preguntas (aprueba con 3) → lectura con 5 preguntas (aprueba con 3) → se abre el siguiente lugar.</li>
+  <ul><li>Cada capítulo: guía (lección breve en español) → 3–4 personajes con 4 preguntas (aprueba con 3) → lectura con 6 preguntas (aprueba con 3) → escuchar, conversar y escribir para abrir el camino. En My progress se distinguen los apoyos y se pueden repasar errores.</li>
   <li>Tipos de pregunta: alternativas, completar escribiendo, ordenar palabras, verdadero/falso, regular/irregular.</li>
   <li>Los adjetivos para describir lugares aparecen en todo el juego (cada zona tiene sus adjetivos) y se trabajan a fondo en el capítulo 5 con was/were.</li>
   <li>Pergaminos 📜: 36 verbos para coleccionar (Verb Book). El progreso se guarda en el navegador de cada equipo. En "📘 Book → My progress" se ve el % de logro por contenido.</li>
@@ -696,7 +717,7 @@ function loop() {
   }
   if (MODE === 'story') {
     updateCrowd(dt); updateScrolls(); updatePrompt();
-    if (Math.floor(T * 2) !== Math.floor((T - dt) * 2)) { $('#hud-obj').innerHTML = objective(); if (Math.floor(T) % 10 === 0) { SAVE.pos = [P.pos.x, P.pos.z]; save(); } }
+    if (Math.floor(T * 2) !== Math.floor((T - dt) * 2)) { $('#hud-obj').innerHTML = objective(); if (Math.floor(T/10)!==Math.floor((T-dt)/10) && !battle && (!SAVE.pos || Math.hypot(P.pos.x-SAVE.pos[0],P.pos.z-SAVE.pos[1])>.1)) { SAVE.pos = [P.pos.x, P.pos.z]; save(); } }
   }
   updateLabels();
   renderer.render(scene, camera);

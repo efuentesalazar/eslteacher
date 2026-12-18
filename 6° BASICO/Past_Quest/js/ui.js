@@ -1,6 +1,6 @@
 // UI helpers: modal, dialog, toasts, quiz runner, reading, lessons.
 import { shuffle, LESSONS } from './content.js';
-import { sfx, voice } from './audio.js';
+import { sfx, voice, duckMusic } from './audio.js';
 
 const $ = s => document.querySelector(s);
 export const el = (tag, attrs = {}, html = '') => { const e = document.createElement(tag); for (const k in attrs) { if (k === 'on') for (const ev in attrs.on) e.addEventListener(ev, attrs.on[ev]); else e.setAttribute(k, attrs[k]); } if (html) e.innerHTML = html; return e; };
@@ -10,9 +10,12 @@ export const UI = { open: false, spanish: true };
 
 export function modal(html, { close = true, onClose } = {}) {
   const box = $('#modal-box');
+  box.onkeydown=null; box.scrollTop=0;
+  box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
+  box.setAttribute('tabindex','-1');
   box.innerHTML = html;
   if (close) { const x = el('button', { class: 'x', title: 'Close' }, '✕'); x.onclick = () => { closeModal(); onClose && onClose(); }; box.appendChild(x); }
-  $('#modal').classList.remove('hidden'); UI.open = true;
+  $('#modal').classList.remove('hidden'); UI.open = true; box.focus({preventScroll:true});
   return box;
 }
 export function closeModal() { $('#modal').classList.add('hidden'); $('#modal-box').innerHTML = ''; UI.open = false; }
@@ -44,8 +47,26 @@ export function dialog(name, text, es = '', buttons = [{ label: 'OK ▶' }]) {
 }
 export const dialogVisible = () => !$('#dialog').classList.contains('hidden');
 
+function watchSupport(box,state){
+  box.querySelectorAll('.support').forEach(d=>d.ontoggle=()=>{if(d.open)state.used=true});
+}
+function listenControls(body,audio,q,state){
+  const panel=el('div',{class:'listening'},'<button class="btn blue">▶ Listen</button> <button class="btn ghost">Slow · 0.75×</button><details><summary>Transcript · written help</summary><p>'+esc(q.clip)+'</p></details><small role="status">Listen or open the transcript to choose.</small>');
+  body.prepend(panel);
+  const [play,speed]=panel.querySelectorAll('button');
+  const status=panel.querySelector('small');
+  const lock=value=>body.querySelectorAll('.opt-b').forEach(b=>b.disabled=value);
+  lock(true);
+  panel.querySelector('details').ontoggle=e=>{if(e.target.open){state.used=true;UI.assist?.(q);lock(false);status.textContent='Written help used.'}};
+  audio.onplay=()=>duckMusic(true);
+  audio.onpause=audio.onerror=()=>duckMusic(false);
+  audio.onended=()=>{lock(false);status.textContent=state.used?'Written help used.':'Choose or replay.'};
+  play.onclick=()=>{audio.currentTime=0;play.textContent='↻ Replay';audio.play().catch(()=>status.textContent='Audio unavailable. Open the transcript.')};
+  speed.onclick=()=>{audio.playbackRate=audio.playbackRate===1?.75:1;speed.textContent=audio.playbackRate===1?'Slow · 0.75×':'Normal · 1×'};
+}
+
 /* ---------- Quiz ---------- */
-const norm = s => s.toLowerCase().replace(/[’`]/g, "'").replace(/[.!?]/g, '').replace(/\s+/g, ' ').trim();
+import {normalize as norm} from './missions.js';
 
 // Runs a list of questions. Returns {ok, total, results:[bool]}.
 // opts: {title, need, onAnswer(ok,q), single (one question, used online/boss), color}
@@ -58,18 +79,28 @@ export function runQuiz(questions, opts = {}) {
     };
     const showQuestion = (q, idx, done) => {
       const dots = questions.length > 1 ? `<div class="qdots">${questions.map((_, k) => `<i class="${k < idx ? (results[k] ? 'ok' : 'ko') : k === idx ? 'now' : ''}"></i>`).join('')}</div>` : '';
-      const box = modal(`<div class="qhead"><span>${esc(opts.title || 'Challenge')}</span>${dots}</div><div id="qbody"></div><div class="fb" id="qfb"></div><div class="row" id="qnext"></div>`, { close: !!opts.closable, onClose: opts.onCancel });
+      const box = modal(`<div class="qhead"><span>${esc(opts.title || 'Challenge')}</span>${dots}</div><div id="qbody"></div><div class="fb" id="qfb" role="status"></div><div class="row" id="qnext"></div>`, { close: !!opts.closable, onClose: opts.onCancel });
       const body = box.querySelector('#qbody');
-      let answered = false; const t0 = performance.now();
+      let answered = false;
+      const support=opts.support || {used:false};
+      if((q.guided||q.clip) && UI.wasAssisted?.(q) && !opts.review) support.used=true;
+      const audio=q.clip ? new Audio('assets/audio/memory/'+q.chapter+'.mp3') : null;
+      if(opts.text) body.before(el('div',{class:'text'},opts.text));
+      watchSupport(box,support); const t0 = performance.now();
       const finish = (ok, shown, chosen) => {
         if (answered) return; answered = true;
         // Registro para el Panel del profe (eslteacher.cl → Análisis de juegos)
-        if (window.eslLog) window.eslLog('past-quest-6b', { activity: opts.title || '', item: { q: q.t === 'order' ? 'Order: ' + q.words.join(' ') : (q.t === 'tf' ? 'True or false? ' : '') + q.q, k: q._topic || opts.topic || 'mix' }, chosen, right: shown, ok, ms: performance.now() - t0 });
+        if(audio){
+          audio.pause();duckMusic(false);
+          body.querySelectorAll('.listening button').forEach(b=>b.disabled=true);
+        }
+        const phase=opts.online?'':UI.track?.(q,opts,ok,support.used);
+        if (window.eslLog && !opts.review) try { window.eslLog('past-quest-6b', { activity: [opts.title,phase].filter(Boolean).join(' · '), item: { q: q.t === 'order' ? 'Order: ' + q.words.join(' ') : (q.t === 'tf' ? 'True or false? ' : '') + q.q, k: q._topic || opts.topic || 'mix' }, chosen, right: shown, ok, ms: performance.now() - t0 }); } catch { console.warn('Teacher log unavailable'); }
         sfx(ok ? 'correct' : 'wrong'); if (opts.voice !== false) voice(ok ? 'correct' : null);
         const fb = box.querySelector('#qfb');
         fb.className = 'fb ' + (ok ? 'ok' : 'ko');
         fb.innerHTML = ok ? `<b>✔ Correct! ${['Great job!', 'Well done!', 'Excellent!', 'Super!', 'Amazing!'][Math.floor(Math.random() * 5)]}</b>${q.tip ? `<div>${esc(q.tip)}</div>` : ''}`
-          : `<b>✘ Not quite.</b> Correct answer: <b>${esc(shown)}</b>${q.tip ? `<div>${esc(q.tip)}</div>` : ''}`;
+          : `<b>✘ Not quite.</b> Correct answer: <b>${esc(shown)}</b>${q.tip ? `<div>${esc(q.wrong||q.tip)}</div>` : ''}`;
         const b = el('button', { class: 'btn' }, idx + 1 < questions.length ? 'Next ▶' : 'Continue ▶');
         b.onclick = () => { sfx('click'); done(ok); };
         box.querySelector('#qnext').appendChild(b); setTimeout(() => b.focus(), 50);
@@ -92,11 +123,24 @@ export function runQuiz(questions, opts = {}) {
           };
           wrap.appendChild(b);
         });
+        if(audio) listenControls(body,audio,q,support);
         box.onkeydown = e => { const k = '1234abcd'.indexOf(e.key.toLowerCase()); if (k >= 0 && !answered) wrap.children[k % 4]?.click(); };
       } else if (q.t === 'type') {
-        body.innerHTML = `<div class="qtext">${qtxt(q.q)}</div><input class="qinput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type here…"><div class="row"><button class="btn blue">Check ✔</button></div>`;
+        body.innerHTML = `<div class="qtext">${qtxt(q.q)}</div><input class="qinput" aria-label="Your answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type here…"><div class="row"><button class="btn blue">Check ✔</button></div>`;
         const inp = body.querySelector('input'), b = body.querySelector('button');
-        const check = () => { if (answered || !inp.value.trim()) return; const ok = q.a.some(a => norm(a) === norm(inp.value)); inp.classList.add(ok ? 'ok' : 'ko'); inp.disabled = true; b.remove(); finish(ok, q.a[0], inp.value); };
+        const check = () => { if (answered || !inp.value.trim()) return; const ok = q.a.some(a => norm(a) === norm(inp.value)); if(q.guided&&!ok){UI.track?.(q,opts,null,support.used);hint(true);return;}
+          inp.classList.add(ok ? 'ok' : 'ko'); inp.disabled = true; clue.remove(); b.remove(); finish(ok, q.a[0], inp.value); };
+        let level=0;
+        const info=el('p',{'aria-live':'polite'});
+        const clue=el('button',{class:'btn ghost'},'Hint');
+        function hint(unmatched=false){
+          support.used=true; UI.assist?.(q);
+          const detail=/did(n['’]t| not)? (left|saw)/i.test(inp.value)?'Use a base verb after did. ': /stairs was/i.test(inp.value)?'Stairs is plural. ':'';
+          info.textContent=(unmatched?'Different wording? Compare and try again. No points lost. ':'')+detail+(level++? 'Model · '+q.a[0]:q.tip);
+          clue.textContent='Show model';
+          inp.focus();
+        }
+        if(q.guided){clue.onclick=()=>hint();b.after(clue);body.append(info)}
         b.onclick = check; inp.onkeydown = e => { if (e.key === 'Enter') check(); e.stopPropagation(); };
         setTimeout(() => inp.focus(), 60);
       } else if (q.t === 'order') {
@@ -127,7 +171,8 @@ export function runQuiz(questions, opts = {}) {
 /* ---------- Lesson card ---------- */
 export function lessonHTML(key) {
   const L = LESSONS[key];
-  return `<div class="lesson"><h2>📘 ${esc(L.title)}</h2><div class="es">${esc(L.es)}</div>
+  const focus={reg:'Tell Bella what happened yesterday. Add -ed to most verbs.',irr:'Tell Leo what you saw. Some verbs change completely.',neg:'Correct a false memory. Use did not and the base verb.',int:'Ask about the visitor. Use Did + person + base verb.',adj:'Describe your trip. Use was for one place and were for several places.',mix:'Think back. Who did it? What happened? How did people feel?'};
+  return `<div class="lesson"><h2>📘 ${esc(L.title)}</h2><p>${focus[key]}</p><details ${UI.spanish?"open":""}><summary>Ayuda en español</summary><div class="es">${esc(L.es)}</div></details>
     <table>${L.rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>
     ${L.ex.map(e => `<div class="ex">${esc(e)}</div>`).join('')}
     ${L.extra ? `<div class="es">💡 ${esc(L.extra)}</div>` : ''}</div>`;
@@ -143,29 +188,30 @@ export function showLesson(key) {
 /* ---------- Reading ---------- */
 export function showReading(R, name) {
   return new Promise(res => {
-    const paras = R.text.map(p => `<p>${esc(p.replace('{name}', name || 'Explorer'))}</p>`).join('');
+    const paras = UI.passage(R,name);
+    const support={used:false};
     const box = modal(`<h2>📜 ${esc(R.title)}</h2><div class="text ${R.kind}">${paras}</div>
-      <div class="es">Lee con atención. Después responderás ${R.qs.length} preguntas (puedes volver a leer el texto durante las preguntas).</div>
+      <div class="es">Read and answer ${R.qs.length} questions. You can read again. Open a word for Spanish help.</div>
       <div class="row"><button class="btn" id="rok">I'm ready! ▶</button></div>`, { close: false });
-    sfx('page');
+    watchSupport(box,support); sfx('page');
     box.querySelector('#rok').onclick = async () => {
       sfx('click');
-      const r = await runReadingQuiz(R, paras);
+      const r = await runReadingQuiz(R, paras,support);
       res(r);
     };
   });
 }
-function runReadingQuiz(R, paras) {
+function runReadingQuiz(R, paras,support) {
   // Reading questions are shown next to the text.
   return new Promise(resolve => {
     let i = 0; const results = [];
     const step = () => {
       if (i >= R.qs.length) { resolve({ ok: results.filter(Boolean).length, total: R.qs.length, results }); return; }
-      runQuiz([R.qs[i]], { title: `${R.title} · Question ${i + 1}/${R.qs.length}`, topic: 'read' }).then(r => { results.push(r.results[0]); i++; step(); });
+      runQuiz([{...R.qs[i],chapter:R.chapter}], { support,title: `${R.title} · Question ${i + 1}/${R.qs.length}`, topic: 'read' }).then(r => { results.push(r.results[0]); i++; step(); });
       // put the text beside the question
       const box = $('#modal-box'); const body = box.querySelector('#qbody');
       const wrap = el('div', { class: 'reading' }); const t = el('div', { class: 'text ' + R.kind }, paras);
-      body.parentNode.insertBefore(wrap, body); wrap.appendChild(t); wrap.appendChild(body);
+      body.parentNode.insertBefore(wrap, body); wrap.appendChild(t); watchSupport(t,support); wrap.appendChild(body);
       const fb = box.querySelector('#qfb'), nx = box.querySelector('#qnext'); body.appendChild(fb); body.appendChild(nx);
     };
     step();
