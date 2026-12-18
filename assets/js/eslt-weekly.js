@@ -410,5 +410,5 @@ const WeeklyGoals=(()=>{
     }
     load();
   }
-  return {open,close,mount};
+  return {open,close,mount,detect};
 })();

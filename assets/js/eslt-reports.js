@@ -1,0 +1,259 @@
+// Informes A4 vectoriales en el navegador. No se envían a servicios de conversión.
+const TeacherReports=(()=>{
+  const navy='142944',teal='00756F',blue='285DC0',muted='465F76',paper='EFF4F9',gold='994109',white='FFFFFF';
+  const names={READ:'Lectura',LISTEN:'Comprensión auditiva',WRITE:'Escritura',SPEAK:'Expresión oral',VOCAB:'Vocabulario',GRAM:'Gramática'};
+  const tips={
+    READ:'Subrayar una pista en un texto breve y explicar cómo respalda la respuesta.',
+    LISTEN:'Escuchar un audio breve dos veces. Identificar primero la idea central y después dos detalles.',
+    GRAM:'Contrastar dos ejemplos, explicar el cambio y aplicar la regla en oraciones nuevas.',
+    VOCAB:'Recuperar cinco palabras sin pistas y emplearlas en un contexto diferente.',
+    WRITE:'Ordenar una oración, escribir una variante propia y revisar el orden de las palabras.',
+    SPEAK:'Ensayar una respuesta breve y repetirla con una nueva pregunta. Confirmar oralmente en clase.'
+  };
+  const pct=(h,t)=>t?(100*h/t).toLocaleString('es-CL',{maximumFractionDigits:1})+' %':'Sin datos';
+  const shift=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
+  const date=s=>s.split('-').reverse().join('/');
+  const day=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'America/Santiago'});
+  // Todos los comandos y textos se serializan en ASCII. Los literales usan WinAnsi en hexadecimal.
+  function documentPDF(){
+    const pages=[];
+    const ctx=document.createElement('canvas').getContext('2d');
+    const clean=s=>String(s).normalize('NFC').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
+    const width=(s,size,bold)=>{ctx.font=(bold?'bold ':'')+size+'px Arial';return ctx.measureText(s).width;};
+    const rgb=h=>h.match(/../g).map(v=>(parseInt(v,16)/255).toFixed(3)).join(' ');
+    const add=cmd=>pages[pages.length-1]+=cmd+'\n';
+    function rect(x,y,w,h,color){
+      if(w>0)add(rgb(color)+' rg '+[x,842-y-h,w,h].map(n=>n.toFixed(2)).join(' ')+' re f');
+    }
+    function text(x,y,s,size=10,color=navy,bold=false,max=510){
+      s=clean(s);
+      if(!s)return;
+      const scale=Math.min(100,Math.floor(max*100/width(s,size,bold)));
+      if(scale<54)throw Error('length');
+      if(/[^\x20-\x7e\xa0-\xff]/.test(s)){
+        // Conservar nombres con caracteres ajenos a WinAnsi mediante el tipo de letra del navegador.
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.ceil(width(s,size,bold)*4)+8;canvas.height=Math.ceil(size*6);
+        const c=canvas.getContext('2d');
+        c.fillStyle='#'+color;c.font=(bold?'bold ':'')+size*4+'px Arial';
+        c.fillText(s,2,size*4.5);
+        const data=c.getImageData(0,0,canvas.width,canvas.height).data;
+        let mask='';
+        for(let i=0;i<canvas.height;i++)for(let j=0;j<canvas.width;j+=8){
+          let byte=0;
+          for(let k=0;k<8;k++)if(j+k<canvas.width&&data[4*(i*canvas.width+j+k)+3]>96)byte|=128>>k;
+          mask+=byte.toString(16).padStart(2,'0');
+        }
+        add('q '+rgb(color)+' rg '+[canvas.width*scale/400,canvas.height/4,x,842-y-canvas.height/4+size*1.125].map((n,i)=>(i===1?'0 0 ':'')+n.toFixed(2)).join(' ' )+' cm BI /W '+canvas.width+' /H '+canvas.height+' /IM true /BPC 1 /D [1 0] /F /AHx ID\n'+mask+'>\nEI Q');
+        return;
+      }
+      const hex=Array.from(s,ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join('');
+      add('BT /'+(bold?'B':'R')+' '+size+' Tf '+rgb(color)+' rg '+scale+' Tz '+x+' '+(842-y)+' Td <'+hex+'> Tj ET');
+    }
+    function lines(x,y,s,w,size=10,color=muted,limit=3){
+      let line='',out=[];
+      for(const word of clean(s).split(' ')){
+        if(line&&width(line+' '+word,size,false)>w-4){out.push(line);line='';}
+        line+=(line?' ':'')+word;
+      }
+      if(line)out.push(line);
+      if(out.length>limit)out=[...out.slice(0,limit-1),out.slice(limit-1).join(' ')];
+      out.forEach((v,i)=>text(x,y+i*(size+4),v,size,color,false,w));
+    }
+    function page(title,subtitle,today,personal){
+      pages.push('');
+      rect(0,0,595,110,navy);rect(0,110,595,5,teal);
+      text(36,30,'ESL TEACHER    /    INGLÉS',10,'99E6DE',true);
+      text(418,30,'EMISIÓN    '+date(today),9,white,true,141);
+      text(36,66,title,24,white,true,523);
+      text(36,92,subtitle,11,'D4E6F2',false,523);
+      rect(36,800,523,1,'CAD6E3');
+      text(36,820,personal?'Uso privado de la familia y el equipo docente':'Uso interno del equipo docente',9,muted);
+      text(420,820,'eslteacher.cl     /     '+pages.length+' de 2',9,navy,true,139);
+    }
+    function save(){
+      // Cada objeto aporta un desplazamiento exacto en bytes al índice del PDF.
+      const objects=['<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(5+2*i)+' 0 R').join(' ')+'] >>',
+        ...['Helvetica','Helvetica-Bold'].map(f=>'<< /Type /Font /Subtype /Type1 /BaseFont /'+f+' /Encoding /WinAnsiEncoding >>')];
+      pages.forEach((stream,i)=>objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents '+(6+i*2)+' 0 R >>',
+        '<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream'));
+      let pdf='%PDF-1.4\n',xref='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+      objects.forEach((obj,i)=>{xref+=String(pdf.length).padStart(10,'0')+' 00000 n \n';pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';});
+      return new Blob([pdf,xref,'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n'],{type:'application/pdf'});
+    }
+    return {rect,text,lines,page,save};
+  }
+  function report(section,person,period,source,alerts,records){
+    const {rect,text,lines,page,save}=documentPDF();
+    const personal=!!person;
+    const students=source.students.filter(s=>!personal||s.id===person);
+    if(!students.length)throw Error('roster');
+    const selected=new Set(students.map(s=>s.id));
+    const rows=students.flatMap(s=>s.rows||[]);
+    const skills=ESLT_CURR.perfil(rows,section).habilidades;
+    const min=ESLT_CURR.MIN;
+    const eligible=skills.filter(x=>x.t>=min).sort((a,b)=>a.ok/a.t-b.ok/b.t||b.t-a.t);
+    const evidence=students.filter(s=>s.rows?.some(x=>x[3]>0)).length;
+    const total=rows.reduce((a,v)=>a+v[3],0),hits=rows.reduce((a,v)=>a+v[2],0);
+    const today=day(Date.now()),year=source.year;
+    const who=personal?students[0].name:section;
+    const span=period===400?'Año escolar '+year:'Últimos '+period+' días dentro de '+year;
+    const identity=personal?section+'   /   Informe individual':'Informe de curso   /   '+students.length+' estudiantes';
+    page(who,identity+'   /   '+span,today,personal);
+    function metric(i,value,label){
+      const x=36+i*177;
+      rect(x,137,169,71,paper);rect(x,137,3,71,i===1?blue:teal);
+      text(x+12,168,value,21,navy,true,145);text(x+12,190,label,9,muted,true,147);
+    }
+    metric(0,pct(hits,total),'Aciertos al primer intento');
+    metric(1,total?hits+' de '+total:'Sin datos','Aciertos sobre preguntas');
+    metric(2,personal?eligible.length+' de 6':evidence+' de '+students.length,personal?'Habilidades con 5 o más':'Alumnos con respuestas');
+    text(36,242,'Resultados por habilidad',16,navy,true);
+    text(36,264,'HABILIDAD',8,muted,true);text(364,264,'ACIERTOS',8,muted,true);text(443,264,'RESULTADO',8,muted,true);
+    skills.forEach((s,i)=>{
+      const y=291+i*36;
+      const color=s.t<min?muted:s.ok/s.t<.50?gold:s.ok/s.t<.75?blue:teal;
+      text(36,y,names[s.id],10,navy,true,129);
+      rect(173,y-9,172,9,'E1EAF1');
+      if(s.t)rect(173,y-9,172*s.ok/s.t,9,color);
+      text(364,y,s.t?s.ok+'/'+s.t:'-',10,muted,false,72);
+      text(443,y,pct(s.ok,s.t),10,color,true,47);
+      text(493,y,!s.t?'':s.t<min?'Pocos datos':s.ok/s.t<.5?'Reforzar':s.ok/s.t<.75?'En proceso':'Logrado',9,color,false,66);
+      rect(36,y+12,523,.6,'DFE6EF');
+    });
+    lines(36,511,'Con cinco preguntas o más, menos del 50 % indica refuerzo, del 50 % a menos del 75 % indica progreso y desde el 75 % se considera logrado. Una habilidad sin datos no equivale a un resultado de cero.',520,10);
+    text(36,572,'Próximos pasos',16,navy,true);
+    const priorities=eligible.filter(x=>x.ok/x.t<.75).slice(0,2);
+    const advice=priorities.map(x=>[names[x.id]+'   /   '+pct(x.ok,x.t),tips[x.id]]);
+    if(!advice.length)advice.push(!eligible.length?
+      ['Reunir evidencia','Practicar cinco preguntas distintas de una misma habilidad antes de interpretar su resultado.']:
+      ['Consolidar lo aprendido','Aplicar la habilidad en un texto o una situación nueva y explicar el razonamiento en inglés.']);
+    if(advice.length<2)advice.push(!personal&&evidence<students.length?
+      ['Revisar la participación','Comprobar el acceso de quienes aún no tienen respuestas y ofrecer una actividad breve en clase.']:
+      ['Comprobar el avance','Revisar los primeros intentos con preguntas nuevas de dificultad similar después de la práctica.']);
+    advice.forEach(([heading,body],i)=>{
+      const y=587+i*73;rect(36,y,523,66,'EAF6F3');
+      text(49,y+20,heading,11,teal,true);lines(49,y+38,body,492,10,navy,2);
+    });
+    lines(36,753,'Se cuenta una respuesta por alumno, juego y pregunta dentro del período. El total incluye preguntas sin habilidad clasificada. '+(personal?'':'El porcentaje del curso se calcula sobre todas las preguntas, por lo que quien responde más tiene mayor peso.'),520,9);
+    page('Seguimiento del aprendizaje',who+'   /   '+(personal?section+'   /   ':'')+year,today,personal);
+    const weeks=alerts.early?[]:[0,1].map(slot=>{
+      let n=0,h=0;
+      for(const x of alerts.rows)if(selected.has(x.sid))for(const [week,,,ok,t] of x.stats)if(week===slot){h+=ok;n+=t;}
+      return {h,n,start:shift(alerts.week,-14+7*slot)};
+    });
+    text(36,151,'Dos últimas semanas completas',16,navy,true);
+    if(!weeks.length)text(36,194,'Todavía no hay dos semanas completas en el año escolar.',11,muted);
+    weeks.forEach(({h,n,start},i)=>{
+      const y=185+i*38;
+      text(36,y,date(start)+' - '+date(shift(start,6)),10,navy,true,148);
+      rect(189,y-10,215,11,paper);
+      if(n)rect(189,y-10,215*h/n,11,i?teal:blue);
+      text(415,y,pct(h,n)+(n?'   ('+h+'/'+n+')':''),11,navy,true,144);
+    });
+    lines(36,250,'Primer intento de cada pregunta por juego y semana. Una pregunta repetida en semanas diferentes puede contar en ambas. El contenido y la dificultad pueden variar.',520,10);
+    text(36,310,'Alertas y acciones sugeridas',16,navy,true);
+    const analysis=WeeklyGoals.detect(alerts.rows);
+    const matching=alerts.rows.filter(x=>selected.has(x.sid));
+    const covered=matching.filter(x=>x.full).length;
+    const signals=analysis.signals.filter(s=>selected.has(s.sid));
+    const reasons=[
+      ['low','Dificultad persistente','Menos del 50 % ambas semanas. Practicar con ejemplos guiados.'],
+      ['drop','Retroceso','Caída de al menos 20 puntos porcentuales. Comparar ejercicios de dificultad similar.'],
+      ['idle','Sin participación registrada','Comprobar asistencia y acceso. Revisar también las oportunidades de práctica.']
+    ];
+    reasons.forEach(([key,label,tip],i)=>{
+      const y=328+i*85,items=signals.filter(x=>x.type===key);
+      const count=new Set(items.map(x=>x.sid)).size;
+      const unavailable=!covered||alerts.early||(key==='idle'&&!analysis.canCheckParticipation);
+      const flag=unavailable?'Sin comparación':personal?(count?'Revisar':'Sin señal'):count+' de '+covered+' alumnos';
+      rect(36,y,523,78,count?'FFF3E6':paper);
+      text(48,y+20,label,11,navy,true);text(405,y+20,flag,10,count?gold:muted,true,140);
+      const areas=[...new Set(items.map(x=>names[x.skill]).filter(Boolean))].join(', ');
+      const proof=personal&&areas&&items.length===1?items[0].detail.replace('→','a'):'';
+      const message=unavailable?'Falta actividad del curso o tiempo suficiente para comparar.':count?
+        (areas?areas+(proof?' '+proof:'')+'. ':'')+tip:
+        'No se detectó esta señal con los datos disponibles. Puede faltar evidencia.';
+      lines(48,y+40,message,498,10,muted,3);
+    });
+    lines(36,598,'Se requieren cinco preguntas por habilidad cada semana. Se excluyen cuentas recientes. La participación considera respuestas, refuerzos y reanudación de la práctica. Las alertas pueden coincidir.',520,9);
+    text(36,657,'Intervenciones pedagógicas de '+year,15,navy,true);
+    const log=records.filter(x=>selected.has(x.sid)&&x.section===section&&day(x.started).startsWith(year+'-'));
+    const pending=log.filter(x=>!x.reviewed&&x.ready).length,done=log.filter(x=>x.reviewed).length;
+    [[log.length-done-pending,'En seguimiento'],[pending,'Por evaluar'],[done,'Evaluadas']].forEach(([n,label],i)=>{
+      const x=36+177*i;rect(x,674,169,52,paper);text(x+10,706,n,18,navy,true,42);text(x+49,705,label,10,muted,true,113);
+    });
+    lines(36,749,'Registro del curso indicado. Las intervenciones se evalúan a los 14 días. Los resultados orientan la conversación pedagógica y deben complementarse con la observación en clase.',520,9);
+    return save();
+  }
+  let modal;
+  function close(){if(modal){modal.close();modal.remove();modal=null;}}
+  function open(){
+    close();
+    const token=ss.get('eslt_teacher');
+    if(!token||!data)return;
+    const root=modal=document.createElement('dialog');
+    root.className='rf rf-dialog';root.setAttribute('aria-label','Informes pedagógicos');
+    root.innerHTML=`<div class="rf-head"><h2>Informes pedagógicos</h2><button class="btn" type="button">Cerrar ×</button></div>
+      <p>Genera un PDF de dos páginas. El informe de curso reúne resultados sin nombres. El individual incluye el nombre del alumno seleccionado. Ambos excluyen las notas docentes.</p>
+      <form><div class="rf-fields">
+        <label>Curso<select name="course" required></select></label>
+        <label>Informe<select name="student"></select></label>
+        <label>Resultados por habilidad<select name="period"><option value="30">Últimos 30 días</option><option value="120">Últimos 120 días</option><option value="400">Este año escolar</option></select></label>
+      </div>
+      <p>El período comienza como mínimo el 1 de enero. Las alertas siempre comparan las dos últimas semanas completas y las intervenciones corresponden al año escolar actual.</p>
+      <p role="status" aria-live="polite"></p><button type="submit" class="btn green">Descargar PDF</button></form>
+      <small>El archivo se genera en este dispositivo. Guárdalo en una carpeta privada y verifica el destinatario antes de compartirlo.</small>`;
+    const form=root.querySelector('form'),status=form.querySelector('[role=status]');
+    const {course,student,period}=form.elements;
+    const groups=[...new Set(data.students.map(x=>x.section).filter(Boolean))].sort();
+    course.add(new Option('Elige un curso',''));
+    groups.forEach(c=>course.add(new Option(c,c)));
+    if(groups.includes($('f-sec').value))course.value=$('f-sec').value;
+    function populate(){
+      status.textContent='';
+      student.replaceChildren(new Option('Curso completo',''));
+      data.students.filter(s=>s.section===course.value).sort((a,b)=>a.name.localeCompare(b.name,'es')).forEach(s=>
+        student.add(new Option((s.n?s.n+' · ':'')+s.name,s.id)));
+    }
+    populate();course.onchange=populate;
+    form.onchange=()=>{status.textContent='';};
+    root.querySelector('button').onclick=close;
+    root.oncancel=e=>{e.preventDefault();close();};
+    document.body.append(root);root.showModal();
+    const active=()=>modal===root&&root.isConnected&&ss.get('eslt_teacher')===token;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(!active()||form.dataset.loading)return;
+      const section=course.value,who=student.value,days=Number(period.value);
+      form.dataset.loading='yes';
+      const disable=v=>Array.from(form.elements).forEach(x=>x.disabled=v);
+      disable(true);status.textContent='Preparando el informe…';
+      try{
+        const call=async(fn,args)=>{
+          const r=await db(fn,{p_token:token,...args});
+          if(!r.ok)throw Error(r.error);
+          return r;
+        };
+        const [source,alerts,log]=await Promise.all([
+          call('eslt_teacher_curriculum',{p_section:section,p_days:days,p_year:null}),
+          call('eslt_teacher_weekly_alerts',{p_section:section}),
+          call('eslt_teacher_interventions',{p_action:'list',p_data:{}})
+        ]);
+        if(!active())return;
+        if(source.section!==section||!source.year||!Array.isArray(alerts.rows)||(!alerts.early&&alerts.section!==section)||!Array.isArray(log.rows))throw Error();
+        const blob=report(section,who,days,source,alerts,log.rows);
+        const a=document.createElement('a');
+        a.download='Informe-ingles-'+(who?'individual':'curso')+'-'+day(Date.now())+'.pdf';
+        a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+        status.textContent='Informe generado. Revisa la carpeta de descargas.';
+      }catch(err){
+        if(!active())return;
+        if(err.message==='session'){close();expired();return;}
+        status.textContent=err.message==='roster'?'No se encontró la matrícula. Actualiza el panel.':'No se pudo completar el informe. Revisa la conexión e inténtalo de nuevo.';
+      }finally{delete form.dataset.loading;disable(false);}
+    };
+  }
+  return {open,close};
+})();
