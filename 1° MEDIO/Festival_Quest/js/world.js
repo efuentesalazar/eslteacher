@@ -358,14 +358,22 @@ export const sideInfo = [];    // per side quest: {npcPos, face, items[], after[
 export let greatFire;
 
 export async function buildWorld() {
-  scene.background = new THREE.Color('#8fd3ff');
-  scene.fog = new THREE.Fog('#bfe6ff', 80, 240);
+  const sky = document.createElement('canvas');
+  sky.width = 1024; sky.height = 512;
+  const ctx = sky.getContext('2d'), gradient = ctx.createLinearGradient(0, 0, 0, 512);
+  gradient.addColorStop(0, '#2977ca'); gradient.addColorStop(.36, '#79c9ff');
+  gradient.addColorStop(.51, '#d9efff'); gradient.addColorStop(1, '#ffdfb2');
+  ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1024, 512);
+  scene.background = new THREE.CanvasTexture(sky);
+  scene.background.colorSpace = THREE.SRGBColorSpace;
+  scene.background.mapping = THREE.EquirectangularReflectionMapping;
+  scene.fog = new THREE.Fog('#d9efff', 95, 255);
   scene.add(new THREE.HemisphereLight('#ffffff', '#5b8c3a', 1.1));
   const sun = new THREE.DirectionalLight('#fff3d6', 2.2);
   sun.position.set(30, 50, 20); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 140 });
-  sun.shadow.bias = -0.0005;
+  sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.025;
   scene.add(sun, sun.target);
   scene.userData.sun = sun;
 

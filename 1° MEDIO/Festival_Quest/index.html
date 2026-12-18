@@ -144,10 +144,33 @@ body.touch #stick i{left:38px;top:38px;width:50px;height:50px}
  body.touch #prompt{top:auto;bottom:14px;max-width:40vw;font-size:13px}
  body.touch #phr{top:16%}
 }
+#help{background:#271943bf;padding:6px 10px;border-radius:10px;max-width:calc(100% - 150px)}
+#arrow{cursor:pointer;pointer-events:auto}
+#quality,.studyBtn{border:1px solid #b7a6ce;background:#faf6ff;color:#482471;font:inherit;font-weight:800;border-radius:10px;padding:7px 10px;cursor:pointer}
+#quality{font-size:15px;margin:8px}
+#mbox,.text{touch-action:pan-y;overscroll-behavior:contain}
+.solo{max-width:690px;margin:auto}
+.study{min-width:0}
+.study .tag{background:#543079}
+.study .opt strong{display:inline-grid;place-items:center;background:#efe9fa;color:#492474;border-radius:8px;width:28px;height:28px;margin-right:6px}
+.study .opt:disabled{opacity:1;color:var(--ink)}
+.study .opt.ok strong,.check{background:#116651;color:white}
+.study .opt.no strong{background:#98333e;color:white}
+.study .foot{align-items:center}
+.study .why,.clue{line-height:1.45}
+.clue,.text p.evidence{background:#fff0b5;box-shadow:inset 4px 0 #e7a316;border-radius:8px;padding:10px;margin-top:10px}
+.text p>b{font-size:13px;color:#683b92}
+.text h3{margin:3px 0 12px}
+#readAloud{float:right;margin:0 0 6px 8px}
+#model{font-size:18px;margin:6px 0}
+#tagText{margin:10px 0}
+#writeTag{background:white;padding:14px;border-radius:12px}
+#mbox :focus-visible{outline:3px solid #3363c5;outline-offset:2px}
+@media(max-width:760px){.reading{gap:12px}.reading .text{max-height:32dvh}.study .opt{font-size:16px;min-height:44px}.studyBtn{font-size:15px}.study .foot{margin-top:10px}}
 </style>
 <style>#esltStatus.warn{background:rgba(255,200,0,.22)!important}#esltStatus a{color:inherit;font-weight:800}</style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+{"imports":{"three":"./vendor/build/three.module.min.js","three/addons/":"./vendor/examples/jsm/"}}
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../../assets/js/eslt-fullscreen.js" defer></script>
@@ -167,6 +190,7 @@ body.touch #stick i{left:38px;top:38px;width:50px;height:50px}
    <label for="pname">Your name</label>
    <input type="text" id="pname" maxlength="14" placeholder="e.g. Sofía M." autocomplete="off">
    <div id="esltStatus" class="small" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(88,204,2,.15)"></div>
+   <label for="quality">Graphics <select id="quality"><option value="auto">Auto · adaptive</option><option value="high">High · up to 4K</option><option value="low">Light · no shadows</option></select></label>
    <div class="modes">
     <button class="btn" id="bStory">📖 Story Mode</button>
     <button class="btn pink" id="bOnline">🌐 Online Festival</button>
@@ -183,8 +207,8 @@ body.touch #stick i{left:38px;top:38px;width:50px;height:50px}
 <div id="hud" class="hidden">
  <div id="obj"><b id="objT">Objective</b><span id="objD"></span></div>
  <div id="stats"><div class="chip" id="cLan">🏮 0/5</div><div class="chip" id="cStar">⭐ 0</div><div class="chip" id="cSide">🤝 0/10</div></div>
- <canvas id="mini" width="520" height="520" title="Map (M)"></canvas>
- <svg id="arrow" viewBox="0 0 40 40"><path d="M20 3 L35 34 L20 26 L5 34 Z" fill="#ffc23d" stroke="#24183a" stroke-width="3" stroke-linejoin="round"/></svg>
+ <canvas id="mini" width="480" height="480" title="Map (M)"></canvas>
+ <svg id="arrow" aria-label="Face goal (F)" viewBox="0 0 40 40"><path d="M20 3 L35 34 L20 26 L5 34 Z" fill="#ffc23d" stroke="#24183a" stroke-width="3" stroke-linejoin="round"/></svg>
  <div id="prompt" class="hidden"></div>
  <div id="toast"></div>
  <div id="board" class="hidden"></div>
@@ -192,7 +216,7 @@ body.touch #stick i{left:38px;top:38px;width:50px;height:50px}
  <div id="grp" class="hidden"></div>
  <div id="phr" class="hidden"></div>
  <button class="btn teal hidden" id="chatBtn">💬 Phrases (T)</button>
- <div id="help">WASD / arrows: move · Space: jump · Shift: run · Drag mouse: camera · E: talk / use · M: map · T: phrases</div>
+ <div id="help">WASD / arrows: move · Space: jump · Shift: run · Drag mouse: camera · E: talk / use · F: face goal · M: map · T: phrases</div>
  <button class="btn alt" id="menuBtn" style="font-size:14px;padding:8px 12px">☰<span class="tx"> Menu</span></button>
 </div>
 

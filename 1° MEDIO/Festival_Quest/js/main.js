@@ -1,3 +1,4 @@
+import { createQuiz, quiet, remember, pending } from './learning.js';
 import * as THREE from 'three';
 import { scene, buildWorld, makeChar, setProgress, colliders, animated, zoneInfo, pedestals, greatFire, ISLAND, paperLantern, camBlockers, sideInfo, gates, landmarks, roads, arena, portals } from './world.js';
 import { ZONES, BOSS, ONLINE_EXTRA, SKILLS, SIDE } from './content.js';
@@ -30,12 +31,26 @@ function playMusic(n) { const src = `assets/audio/${n}.mp3`; if (music.dataset.n
 
 // ---------------- renderer / camera ----------------
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
+const quality = $('quality');
+quality.value = S.quality || 'auto';
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 const fluido = crearFluido({ renderer, juego: 'festival-quest', sol: () => scene.userData.sun });
+let autoRatio = renderer.getPixelRatio();
+function resolution() {
+  const high = quality.value === 'high', low = quality.value === 'low';
+  const ratio = high ? Math.min(3, Math.max(devicePixelRatio, 1.4)) : low ? 1 : autoRatio;
+  const budget = high ? 8300000 : low ? 1400000 : 4200000;
+  renderer.setPixelRatio(Math.min(ratio, Math.sqrt(budget / (innerWidth * innerHeight))));
+  renderer.shadowMap.enabled = !low;
+}
+quality.onchange = () => {
+  S.quality = quality.value; save();
+  resolution();
+};
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { resolution(); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 const cam = { yaw: 0, pitch: 0.38, dist: 8.5 };
 
@@ -52,8 +67,8 @@ let beacon;
 
 const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, flatShading: true, ...extra });
 function label(text, color = '#fff', size = 30, w = 2.6) {
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const c = cv.getContext('2d');
-  c.font = `800 ${size}px Nunito, sans-serif`; c.textAlign = 'center'; c.lineWidth = 7; c.strokeStyle = 'rgba(30,15,50,.75)'; c.strokeText(text, 128, 44); c.fillStyle = color; c.fillText(text, 128, 44);
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d');
+  c.scale(2, 2); c.font = `800 ${size}px Nunito, sans-serif`; c.textAlign = 'center'; c.lineWidth = 7; c.strokeStyle = 'rgba(30,15,50,.75)'; c.strokeText(text, 128, 44, 244); c.fillStyle = color; c.fillText(text, 128, 44, 244);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(w, w / 4, 1); s.renderOrder = 10; return s;
 }
@@ -61,8 +76,11 @@ function label(text, color = '#fff', size = 30, w = 2.6) {
 // ---------------- input ----------------
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
+  if (modalOpen || mode === 'menu') return;
   keys[e.code] = true;
-  if (modalOpen) return;
+  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  if (e.code === 'KeyF') faceGoal();
   const phrOpen = !$('phr').classList.contains('hidden');
   if (phrOpen && /^Digit\d$/.test(e.code)) { sayPhrase((+e.code.slice(5) + 9) % 10); return; }
   if (e.code === 'Escape') $('phr').classList.add('hidden');
@@ -71,10 +89,22 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyT') togglePhrases();
   if (e.code === 'Digit1') emote('Waving');
   if (e.code === 'Digit2') emote('Cheering');
-  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 let drag = null;
+addEventListener('blur', () => {
+  for (const code in keys) keys[code] = false;
+  stick.x = stick.y = 0; drag = null;
+});
+function faceGoal() {
+  if (modalOpen || mode !== 'story') return;
+  const point = objective().p;
+  if (point) {
+    cam.yaw = Math.atan2(player.pos.x - point.x, player.pos.z - point.z);
+    cam.pitch = .32;
+  }
+}
+$('arrow').onclick = faceGoal;
 const cv = $('c');
 cv.addEventListener('pointerdown', e => { if (e.target === cv) { drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; cv.setPointerCapture(e.pointerId); } });
 cv.addEventListener('pointermove', e => { if (!drag || drag.id !== e.pointerId) return; cam.yaw -= (e.clientX - drag.x) * 0.006; cam.pitch = THREE.MathUtils.clamp(cam.pitch + (e.clientY - drag.y) * 0.004, 0.05, 1.2); drag.x = e.clientX; drag.y = e.clientY; });
@@ -104,7 +134,7 @@ $('chatBtn').onclick = () => togglePhrases();
 // ---------------- UI helpers ----------------
 function toast(t, ms = 1800) { const el = $('toast'); el.innerHTML = t; el.style.opacity = 1; clearTimeout(el._t); el._t = setTimeout(() => el.style.opacity = 0, ms); }
 function openModal(html) { $('mbox').innerHTML = html; $('modal').classList.remove('hidden'); modalOpen = true; $('mbox').scrollTop = 0; }
-function closeModal() { $('modal').classList.add('hidden'); modalOpen = false; }
+function closeModal() { quiet(); $('modal').classList.add('hidden'); modalOpen = false; }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function avatar(name, color) { return `<div class="avatar" style="background:${color}">${esc(name[0])}</div>`; }
 
@@ -118,44 +148,18 @@ function say(name, color, text, buttons) {
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } return a; }
 function prepItem(it) { const order = shuffle(it.o.map((_, i) => i)); return { ...it, opts: order.map(i => it.o[i]), correct: order.indexOf(it.a) }; }
 // it = pregunta preparada (prepItem), j = opción elegida, t0 = momento en que apareció la pregunta
-function record(it, j, ok, activity, t0) {
+function record(it, j, ok, activity, t0, chosen = it.opts[j]) {
+  remember(S, it, ok);
   const k = it.k; if (!S.stats[k]) S.stats[k] = [0, 0]; S.stats[k][1]++; if (ok) S.stats[k][0]++; save();
-  logAnswer(GAME, { activity, item: it, chosen: it.opts[j], right: it.opts[it.correct], ok, ms: performance.now() - t0 });
+  logAnswer(GAME, { activity, item: it, chosen, right: it.opts[it.correct], ok, ms: performance.now() - t0 });
 }
 
-/** Generic activity: returns number correct. opts: {title, color, items, reading, passMin, shuffleItems} */
-function runQuiz(opt) {
-  return new Promise(resolve => {
-    const items = (opt.shuffleItems ? shuffle(opt.items) : opt.items).map(prepItem);
-    let i = 0, correct = 0; const res = [];
-    const textHtml = opt.reading ? `<div class="text"><h3 style="margin:0 0 8px">${esc(opt.reading.title)}</h3>${opt.reading.text.split('\n\n').map(p => `<p>${esc(p)}</p>`).join('')}</div>` : '';
-    function render() {
-      const it = items[i];
-      const prog = items.map((_, j) => `<i class="${j < i ? (res[j] ? 'ok' : 'no') : j === i ? 'cur' : ''}"></i>`).join('');
-      const card = `<div class="qcard"><div class="progress">${prog}</div><span class="tag" style="background:${KCOL[it.k]}">${SKILLS[it.k]}</span><div class="q">${it.q}</div><div class="opts">${it.opts.map((o, j) => `<button class="opt" data-j="${j}">${String.fromCharCode(65 + j)}. ${esc(o)}</button>`).join('')}</div><div id="why"></div><div class="foot" id="qfoot"></div></div>`;
-      openModal(`<h2 style="color:${opt.color || 'inherit'}">${esc(opt.title)}</h2>${opt.reading ? `<div class="reading">${textHtml}${card}</div>` : card}`);
-      if (opt.reading && i > 0) { const t = $('mbox').querySelector('.text'); if (t) t.scrollTop = render.scroll || 0; }
-      $('mbox').querySelectorAll('.opt').forEach(b => b.onclick = () => answer(+b.dataset.j));
-      render.t0 = performance.now();
-    }
-    function answer(j) {
-      const it = items[i], ok = j === it.correct; res[i] = ok; if (ok) correct++;
-      record(it, j, ok, opt.title, render.t0); sfx(ok ? 'ok' : 'bad');
-      const t = $('mbox').querySelector('.text'); if (t) render.scroll = t.scrollTop;
-      $('mbox').querySelectorAll('.opt').forEach((b, bj) => { b.disabled = true; if (bj === it.correct) b.classList.add('ok'); else if (bj === j) b.classList.add('no'); });
-      $('why').innerHTML = `<div class="why ${ok ? 'ok' : 'no'}">${ok ? '✔ Correct!' : '✘ Not quite.'} ${it.why}</div>`;
-      $('qfoot').innerHTML = `<button class="btn">${i < items.length - 1 ? 'Next ➜' : 'Finish'}</button>`;
-      $('qfoot').firstChild.onclick = () => { sfx('page'); i++; if (i < items.length) render(); else finish(); };
-      if (opt.onAnswer) opt.onAnswer(ok);
-    }
-    function finish() {
-      const pass = correct >= (opt.passMin ?? 0);
-      openModal(`<h2>${pass ? '🎉 Well done!' : '💪 Almost there!'}</h2><div class="bubble" style="font-size:22px">You got <b>${correct}/${items.length}</b> correct.${pass ? '' : `<br>You need at least ${opt.passMin}. Read again and try once more — the options will change order.`}</div><div class="foot"><button class="btn">${pass ? 'Continue' : 'Try again'}</button></div>`);
-      sfx(pass ? 'star' : 'bad');
-      $('mbox').querySelector('.foot .btn').onclick = () => { closeModal(); if (pass) resolve(correct); else runQuiz(opt).then(resolve); };
-    }
-    render();
-  });
+const runQuiz = createQuiz({ prepItem, shuffle, openModal, closeModal, esc, sfx, record, save, state: () => S });
+
+function practice() {
+  const due = pending(S);
+  const items = due.length ? due.slice(0,6).map(entry => entry.it) : shuffle(duelPool()).slice(0,6);
+  return runQuiz({ title: due.length ? 'My practice · Review' : 'My practice · Warm-up', items, review: true });
 }
 
 // ---------------- characters ----------------
@@ -195,6 +199,16 @@ async function setupStory() {
   scene.add(boss.root);
   beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
   beacon.position.y = 20; scene.add(beacon);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.52, 48),
+    new THREE.MeshBasicMaterial({ color: '#ffdf65', transparent: true, depthWrite: false }));
+  halo.rotation.x = -Math.PI/2;
+  halo.position.y = -19.89;
+  beacon.add(halo);
+  animated.push(t => {
+    const phase = (t * .65) % 1;
+    halo.scale.setScalar(.8 + phase * .65);
+    halo.material.opacity = .9 * (1 - phase);
+  });
 }
 
 function refreshStory() {
@@ -213,7 +227,7 @@ function refreshStory() {
   greatFire.visible = fireOn; greatFire.userData.light.intensity = fireOn ? 40 : 0;
   $('cLan').textContent = `🏮 ${lanterns()}/5`; $('cStar').textContent = `⭐ ${stars()}/15`; $('cSide').textContent = `🤝 ${helped()}/${SIDE.length}`;
   refreshSide();
-  const sat = mode === 'story' ? (S.final ? 1.15 : 0.25 + lanterns() * 0.15) : 1.05;
+  const sat = mode === 'story' ? (S.final ? 1.15 : 0.55 + lanterns() * 0.09) : 1.05;
   cv.style.filter = `saturate(${sat})`;
 }
 
@@ -355,9 +369,21 @@ function buildMiniBg() {
   miniBg = c;
 }
 function drawMini(t) {
+  const size = mini.classList.contains('big') ? 1024 : 480;
+  if (mini.width !== size) { mini.width = mini.height = size; miniBg = null; }
   if (!miniBg) buildMiniBg();
   const S = mini.width, K = S / 340, big = mini.classList.contains('big');
   mctx.drawImage(miniBg, 0, 0);
+  if (mode === 'story' && lastObj?.p) {
+    mctx.save();
+    mctx.beginPath();
+    mctx.moveTo(...mapXY(player.pos.x, player.pos.z));
+    mctx.lineTo(...mapXY(lastObj.p.x, lastObj.p.z));
+    mctx.setLineDash([5*K, 4*K]); mctx.lineDashOffset = -t*9*K;
+    mctx.strokeStyle = '#46275a'; mctx.lineWidth = 4*K; mctx.stroke();
+    mctx.strokeStyle = '#ffde65'; mctx.lineWidth = 2*K; mctx.stroke();
+    mctx.restore();
+  }
   mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
   ZONES.forEach((z, i) => {
     const [px, pz] = mapXY(zoneInfo[i].center.x, zoneInfo[i].center.z), done = zst(z.id).done || mode !== 'story';
@@ -526,7 +552,7 @@ function updatePeers(dt) {
 net.on('status', s => {
   ON.status = s;
   if (s === 'online') toast(`🌐 Online · ${net.NET.peers.size + 1} player${net.NET.peers.size ? 's' : ''}`);
-  else if (s === 'full') { toast('The festival is full.<br><span style="font-size:.6em">Playing alone for now. Try again later!</span>', 3500); $('objD').innerHTML = 'The online festival is full (20 players). You can still play alone.'; }
+  else if (s === 'full') { toast('The festival is full.<br><span style="font-size:.6em">Playing alone for now. Try again later!</span>', 3500); $('objD').innerHTML = 'All festival rooms are full. You can still play alone.'; }
   else if (s === 'offline') $('objD').innerHTML = 'Could not connect. You can still play alone — check the internet connection.';
   renderBoard(); onlineButtons();
 });
@@ -943,7 +969,10 @@ function updateHUD() {
   if (mode !== 'story') { $('arrow').style.display = 'none'; if (beacon) beacon.visible = false; return; }
   const o = objective(); lastObj = o;
   const hint = S.final ? '' : sideHint();
-  $('objT').innerHTML = o.t; $('objD').innerHTML = o.d + (hint ? `<span class="sideHint">${hint}</span>` : '');
+  const title = o.t + (o.p ? ' · ' + Math.round(o.p.distanceTo(player.pos)) + ' m' : '');
+  if ($('objT').textContent !== title) $('objT').textContent = title;
+  const detail = o.d + (hint ? `<span class="sideHint">${hint}</span>` : '');
+  if (updateHUD.detail !== detail) { $('objD').innerHTML = detail; updateHUD.detail = detail; }
   if (o.p && o.p.distanceTo(player.pos) > 4) {
     const target = Math.atan2(o.p.x - player.pos.x, o.p.z - player.pos.z), fwd = Math.atan2(-Math.sin(cam.yaw), -Math.cos(cam.yaw));
     const diff = Math.atan2(Math.sin(target - fwd), Math.cos(target - fwd));
@@ -983,10 +1012,16 @@ function step() {
   if (greatFire.visible) greatFire.userData.light.intensity = 35 + Math.sin(t * 10) * 6;
   updateCamera(dt);
   findNear(); updateHUD();
-  if (mode !== 'menu' && (frame++ & 1)) drawMini(t);
+  frame++;
+  if (mode !== 'menu' && !modalOpen && (frame & 1)) drawMini(t);
   if (isTouch) { const hide = modalOpen ? 'hidden' : '', tc = $('touch'); if (tc.style.visibility !== hide) tc.style.visibility = hide; }
-  renderer.render(scene, camera);
-  fluido.cuadro();
+  if (!modalOpen || mode !== 'story' || frame % 6 === 0) {
+    renderer.render(scene, camera);
+    if (quality.value === 'auto' && !modalOpen) {
+      fluido.cuadro();
+      autoRatio = renderer.getPixelRatio();
+    }
+  }
 }
 
 // ---------------- menu ----------------
@@ -1008,8 +1043,8 @@ $('bStory').onclick = () => start('story');
 $('bOnline').onclick = () => start('online');
 $('menuBtn').onclick = () => {
   if (modalOpen) return;
-  const btns = [['Continue playing'], ['Main menu', 'alt']]; if (S.final) btns.splice(1, 0, ['🏆 Certificate', 'teal']);
-  say('Menu', '#7a2d8f', `Player: <b>${esc(S.name || 'Player')}</b><br>Lanterns: ${lanterns()}/5 · Scrolls: ${stars()}/15 · Festival friends: ${helped()}/${SIDE.length}`, btns).then(i => { const lab = btns[i][0]; if (lab.includes('Certificate')) certificate(); if (lab === 'Main menu') toMenu(); });
+  const btns = [['Continue playing'], ['Main menu', 'alt']]; if (mode === 'story') btns.splice(1,0,[`My practice (${pending(S).length})`,'teal']); if (S.final) btns.splice(1, 0, ['🏆 Certificate', 'teal']);
+  say('Menu', '#7a2d8f', `Player: <b>${esc(S.name || 'Player')}</b><br>Lanterns: ${lanterns()}/5 · Scrolls: ${stars()}/15 · Festival friends: ${helped()}/${SIDE.length}`, btns).then(i => { const lab = btns[i][0]; if (lab.includes('Certificate')) certificate(); if (lab.startsWith('My practice')) practice(); if (lab === 'Main menu') toMenu(); });
 };
 
 function toMenu() {
@@ -1021,6 +1056,7 @@ function toMenu() {
 async function start(m) {
   if (!S.name) { $('pname').focus(); $('pname').style.borderColor = '#d9433b'; toast('Write your name first ✍️'); return; }
   sfx('click');
+  updateHUD.detail = '';
   mode = m; $('menu').classList.add('hidden'); $('hud').classList.remove('hidden'); if (isTouch) $('touch').classList.remove('hidden');
   $('board').classList.toggle('hidden', m !== 'online'); $('emotes').classList.toggle('hidden', m !== 'online'); $('stats').classList.toggle('hidden', m !== 'story'); mini.classList.remove('big'); $('grp').classList.add('hidden'); $('tSay').classList.add('hidden'); $('tWave').classList.toggle('hidden', m !== 'online'); $('tCheer').classList.toggle('hidden', m !== 'online');
   cam.yaw = 0; player.pos.set(2, 0, 9); player.ry = Math.PI;
@@ -1029,7 +1065,7 @@ async function start(m) {
     playMusic('m_story');
     if (!S.intro) {
       await say('Festival Island', '#ff7a1a', `Welcome, <b>${esc(S.name)}</b>! Every year, five festivals from around the world meet on this island: <b>Day of the Dead, Lunar New Year, Fiestas Patrias, Holi and We Tripantu</b>.<br><br>But last night, <b>Mr. Grey</b> — who thinks traditions are boring — stole their colours and blew out the Great Festival Fire. 😱`, [['What can I do?']]);
-      await say('Festival Island', '#ff7a1a', `Visit each festival, <b>read its story</b> and answer the questions. Then find the <b>3 lost scrolls</b> in each zone (vocabulary, language in use and question tags) to win back its <b>lantern</b>.<br><br>The island is big! Follow the golden arrow ⬆️, the light beam and the ⭐ on the map (press <b>M</b> or tap the map to make it bigger).<br><br>On the roads you will meet people who need help 💬. Help them, too — a real Festival Keeper always helps a friend! 🤝`, [["Let's go! 🏮"]]);
+      await say('Festival Island', '#ff7a1a', `Visit each festival, <b>read its story</b> and answer the questions. Then find the <b>3 lost scrolls</b> in each zone (vocabulary, language in use and question tags) to win back its <b>lantern</b>.<br><br>The island is big! Tap the golden arrow or press <b>F</b> to face your goal. Follow the arrow ⬆️, the light beam and the ⭐ on the map (press <b>M</b> or tap the map to make it bigger).<br><br>On the roads you will meet people who need help 💬. Help them, too — a real Festival Keeper always helps a friend! 🤝`, [["Let's go! 🏮"]]);
       S.intro = true; save();
     }
   } else {
