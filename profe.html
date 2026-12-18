@@ -811,6 +811,72 @@ async function loadCurr(){
     curr = r; renderCurr();
   } catch(err){ $("analysis").innerHTML = `<div class="box empty">No se pudo cargar. Revisa tu internet y presiona ↻ Actualizar.</div>`; }
 }
+function setupCourseYears(section){
+  const panel=$("course-years"),body=$("course-years-body"),token=ss.get("eslt_teacher");
+  let busy=false;
+  function render(r){
+    const C=ESLT_CURR, names=new Map(data.students.filter(s=>s.section===section).map(s=>[s.id,s]));
+    if(!r.students.length){body.textContent="No hay matrícula activa en este curso.";return;}
+    if(names.size!==r.students.length||r.students.some(s=>!names.has(s.id))){
+      body.textContent="La matrícula cambió. Actualiza el panel para comparar el curso.";return;
+    }
+    const baseline=r.year===2026;
+    const members=r.students.map(s=>({student:names.get(s.id),
+      now:C.perfil(s.current,section).habilidades,then:C.perfil(s.prior,section).habilidades}));
+    const fmt=n=>n.toLocaleString("es-CL",{maximumFractionDigits:1});
+    const mean=(list,key)=>100*list.reduce((sum,x)=>sum+x[key].ok/x[key].t,0)/list.length;
+    function bar(year,value,color){
+      return `<div style="display:flex;gap:10px;align-items:center;margin-top:8px">
+        <span>${year}</span><div style="flex:1;background:#8499b740;height:8px;border-radius:6px;overflow:hidden">
+        <div style="height:100%;width:${value}%;background:${color}"></div></div>
+        <b style="min-width:64px;text-align:right">${fmt(value)} %</b></div>`;
+    }
+    const cards=members[0].now.map((skill,i)=>{
+      const group=members.map(m=>({s:m.student,now:m.now[i],then:m.then[i]}));
+      const valid=group.filter(x=>x.now.t>=C.MIN);
+      const paired=baseline?valid:valid.filter(x=>x.then.t>=C.MIN);
+      const support=valid.filter(x=>x.now.estado==="lv0");
+      const persistent=paired.filter(x=>!baseline&&x.now.estado==="lv0"&&x.then.estado==="lv0");
+      const few=group.filter(x=>x.now.t<C.MIN);
+      let chart='<p class="sub">Sin datos suficientes para '+(baseline?'calcular el promedio.':'comparar ambos años.')+'</p>';
+      if(paired.length){
+        const now=mean(paired,"now");
+        chart=bar(r.year,now,"#28bda0");
+        if(!baseline){
+          const then=mean(paired,"then"),delta=Math.round((now-then)*10)/10;
+          chart=bar(r.year-1,then,"#93a8d7")+chart+
+            `<p><strong>${delta>0?"Avance +"+fmt(delta)+" pp":delta<0?"Descenso "+fmt(delta)+" pp":"Sin variación"}</strong> · ${persistent.length} con dificultad persistente</p>`;
+        }
+      }
+      const list=(title,rows)=>rows.length?`<details style="margin-top:10px"><summary style="cursor:pointer">${title} (${rows.length})</summary>
+        ${rows.map(x=>`<p style="overflow-wrap:anywhere">${stuLink(x.s)} · ${x.now.ok}/${x.now.t}${persistent.includes(x)?" · Persistente":""}</p>`).join("")}</details>`:"";
+      return {n:support.length,html:`<article style="min-width:0;border:1px solid #8499b755;border-radius:12px;padding:14px">
+        <strong>${esc(skill.name)}</strong><p class="sub">${paired.length} de ${group.length} alumnos ${baseline?"con evidencia":"comparables"}</p>
+        ${chart}${list("Requieren apoyo",support)}${list("Evidencia insuficiente",few)}
+        ${baseline?"":list("Sin base anterior suficiente",valid.filter(x=>x.then.t<C.MIN))}
+        </article>`};
+    }).sort((a,b)=>b.n-a.n);
+    body.innerHTML=`<p class="sub">Matrícula actual de ${esc(section)} · ${members.length} alumnos. ${baseline?"2026 es el punto de partida.":"Se comparan los mismos alumnos en ambos años. La diferencia se expresa en puntos porcentuales (pp)."} Cada alumno pesa lo mismo. Se requieren ${C.MIN} preguntas por habilidad y año.</p>
+      <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))">${cards.map(c=>c.html).join("")}</div>
+      <p class="sub">Primero se muestran las habilidades con más alumnos por debajo del 50 % este año. El apoyo se evalúa con los primeros intentos actuales. Una dificultad es persistente si el resultado queda por debajo del 50 % en ambos años. El año actual es parcial y los contenidos pueden cambiar.</p>`;
+  }
+  async function load(){
+    if(!token||busy||!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+    busy=true;body.textContent="Consultando los resultados del curso…";
+    try{
+      const r=await db("eslt_teacher_course_years",{p_token:token,p_section:section});
+      if(!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+      if(r.error==="session"){expired();return;}
+      if(!r.ok||r.section!==section||!Array.isArray(r.students))throw Error();
+      render(r);
+    }catch{
+      if(!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+      body.innerHTML='No se pudo cargar la comparación. <button type="button" class="btn ghost sm">Reintentar</button>';
+      body.querySelector("button").onclick=load;
+    }finally{busy=false;}
+  }
+  panel.ontoggle=()=>{if(panel.open&&!body.childElementCount)load();};
+}
 function renderCurr(){
   if (!curr || view !== "curr") return;
   const C = window.ESLT_CURR, sec = curr.section, q = $("f-q").value.trim().toLowerCase();
@@ -836,6 +902,10 @@ function renderCurr(){
       <div class="card"><b>${oasG.filter(o => o.estado === "lv0").length}</b><span>Objetivos por lograr a nivel de curso (menos de 50%)</span></div>
     </div>
     <div class="box"><h2>Habilidades del curso</h2><p class="sub">Todas las respuestas de ${esc(sec)} en los juegos y en la portada, al primer intento.</p>${C.habHTML(G)}</div>
+    <details class="box noprint" id="course-years">
+      <summary style="cursor:pointer;font-weight:700">Comparación anual del curso · matrícula actual</summary>
+      <div id="course-years-body" aria-live="polite"></div>
+    </details>
     <div class="box"><h2>Objetivos de Aprendizaje · ${esc(G.levelName)}</h2>
       <p class="sub">Programa de estudio de inglés. Para cada objetivo: el logro del curso y cuántos alumnos están en cada nivel. Logrado: 75% o más · En proceso: 50–74% · Por lograr: menos de 50% (con al menos ${C.MIN} preguntas).</p>
       <div class="table"><table><thead><tr><th>OA</th><th>Objetivo</th><th>Logro del curso</th><th>Logrado</th><th>En proceso</th><th>Por lograr</th><th>Sin evidencia suficiente</th></tr></thead><tbody>
@@ -851,6 +921,7 @@ function renderCurr(){
           return `<tr class="${p == null ? "none" : ""}"><td class="num">${x.s.n ?? ""}</td><td>${stuLink(x.s)}</td><td class="c ${p == null ? "lvn" : lv(p)}">${p == null ? "—" : p + "%"}</td>${cols.map(o => cell(by[o.n])).join("")}</tr>`; }).join("")}</tbody></table></div>`
         : `<div class="empty">Aún no hay respuestas de este curso en el período.</div>`}</div>
     <div class="box"><p class="sub" style="margin:0">Esto es la evidencia que entregan los juegos y la portada: cubren solo una parte de cada objetivo y casi nada de expresión oral y escrita, que se evalúan en clases. La relación entre cada juego y los objetivos es una propuesta que puedes ajustar (archivo <code>assets/js/eslt-curriculo.js</code>).</p></div>`;
+  setupCourseYears(sec);
 }
 
 const schoolCourses = initSchoolCourses({
