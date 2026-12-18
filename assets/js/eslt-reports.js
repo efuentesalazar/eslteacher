@@ -15,7 +15,7 @@ const TeacherReports=(()=>{
   const date=s=>s.split('-').reverse().join('/');
   const day=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'America/Santiago'});
   // Todos los comandos y textos se serializan en ASCII. Los literales usan WinAnsi en hexadecimal.
-  function documentPDF(){
+  function documentPDF(pageCount){
     const pages=[];
     const ctx=document.createElement('canvas').getContext('2d');
     const clean=s=>String(s).normalize('NFC').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
@@ -67,9 +67,73 @@ const TeacherReports=(()=>{
       text(418,30,'EMISIÓN    '+date(today),9,white,true,141);
       text(36,66,title,24,white,true,523);
       text(36,92,subtitle,11,'D4E6F2',false,523);
+      footer(personal);
+    }
+    function imageBox(img,x,y,w,h){
+      const scale=Math.min(w/img.w,h/img.h);
+      const rw=scale*img.w,rh=scale*img.h;
+      const transform=[rw,0,0,rh,x+(w-rw)/2,842-y-(h+rh)/2].map(n=>n.toFixed(2)).join(' ');
+      add('q '+transform+' cm BI /W '+img.w+' /H '+img.h+' /CS /RGB /BPC 8 /F [/AHx /DCT] ID\n'+img.hex+'>\nEI Q');
+    }
+    function cover(info,who,section,personal,span,today,year,notes){
+      pages.push('');
+      rect(0,0,595,9,teal);
+      if(info.logo)imageBox(info.logo,38,30,77,76);
+      const x=info.logo?132:40;
+      text(x,55,'DEPARTAMENTO DE INGLÉS',9,teal,true);
+      text(x,80,info.school,17,navy,true,555-x);
+      rect(0,127,595,178,navy);
+      rect(40,158,38,4,'58DEBB');
+      text(40,191,personal?'INFORME INDIVIDUAL':'INFORME DE CURSO',11,'A5EFE0',true);
+      text(40,234,'Informe pedagógico',32,white,true);
+      text(40,270,'Inglés   /   '+info.term+'   /   '+year,15,'DFECFA');
+      rect(40,329,515,79,paper);
+      text(54,351,personal?'ESTUDIANTE':'CURSO',9,teal,true);
+      text(54,382,who,19,navy,true,personal?365:484);
+      if(personal){
+        rect(432,342,1,52,'B6CAD8');
+        text(446,351,'CURSO',9,teal,true);
+        text(446,382,section,16,navy,true,98);
+      }
+      text(40,441,'DOCENTE',9,teal,true);
+      text(40,462,info.teacher,13,navy,true,348);
+      text(414,441,'FECHA DE EMISIÓN',9,teal,true);
+      text(414,462,date(today),12,navy,true);
+      rect(40,484,515,1,'C8D6E1');
+      text(40,515,'Observaciones',15,navy,true);
+      if(notes){
+        let row=0;
+        for(const part of notes.split(/\r?\n/)){
+          let line='';
+          for(const word of clean(part).split(' ')){
+            if(line&&width(line+word,11,false)>508){
+              text(40,540+row++*15,line,11,navy);line='';
+            }
+            for(const char of word){
+              if(width(line+char,11,false)>508){
+                text(40,540+row++*15,line,11,navy);line='';
+              }
+              line+=char;
+            }
+            if(line)line+=' ';
+          }
+          text(40,540+row++*15,line,11,navy);
+          if(row>9)throw Error('notes');
+        }
+      }else{
+        for(let i=0;i<5;i++)rect(40,548+i*24,515,.65,'C6D4E0');
+      }
+      if(info.signature)imageBox(info.signature,331,683,215,59);
+      rect(326,746,225,1,muted);
+      text(393,765,'Firma docente',10,navy,true);
+      text(40,718,'RESULTADOS DEL INFORME',9,teal,true);
+      text(40,738,span,10,muted,false,266);
+      footer(personal);
+    }
+    function footer(personal){
       rect(36,800,523,1,'CAD6E3');
       text(36,820,personal?'Uso privado de la familia y el equipo docente':'Uso interno del equipo docente',9,muted);
-      text(420,820,'eslteacher.cl     /     '+pages.length+' de 2',9,navy,true,139);
+      text(420,820,'eslteacher.cl     /     '+pages.length+' de '+pageCount,9,navy,true,139);
     }
     function save(){
       // Cada objeto aporta un desplazamiento exacto en bytes al índice del PDF.
@@ -82,10 +146,10 @@ const TeacherReports=(()=>{
       objects.forEach((obj,i)=>{xref+=String(pdf.length).padStart(10,'0')+' 00000 n \n';pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';});
       return new Blob([pdf,xref,'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n'],{type:'application/pdf'});
     }
-    return {rect,text,lines,page,save};
+    return {rect,text,lines,page,cover,save};
   }
-  function report(section,person,period,source,alerts,records){
-    const {rect,text,lines,page,save}=documentPDF();
+  function report(section,person,period,source,alerts,records,branding){
+    const {rect,text,lines,page,cover,save}=documentPDF(branding?3:2);
     const personal=!!person;
     const students=source.students.filter(s=>!personal||s.id===person);
     if(!students.length)throw Error('roster');
@@ -101,6 +165,10 @@ const TeacherReports=(()=>{
     const who=personal?student.name+(student.n?'   /   N° '+student.n:''):section;
     const span=period===400?'Año escolar '+year:'Últimos '+period+' días dentro de '+year;
     const identity=personal?section+'   /   Informe individual':'Informe de curso   /   '+students.length+' estudiantes';
+    if(branding){
+      try{cover(branding,who,section,personal,span,today,year,branding.note(person));}
+      catch(e){if(e.message==='notes')e.person=who;throw e;}
+    }
     page(who,identity+'   /   '+span,today,personal);
     function metric(i,value,label){
       const x=36+i*177;
@@ -237,7 +305,7 @@ const TeacherReports=(()=>{
   function fileLabel(value){
     return String(value).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} °_-]/gu,' ').replace(/\s+/g,' ').trim().slice(0,90).trim();
   }
-  async function bundle(roster,section,days,source,alerts,records,active,notify){
+  async function bundle(roster,section,days,source,alerts,records,branding,active,notify){
     const ids=new Set(source.students.map(s=>s.id));
     const complete=rows=>rows.length===ids.size&&new Set(rows.map(s=>s.sid)).size===ids.size&&rows.every(s=>ids.has(s.sid));
     if(!ids.size||ids.size!==source.students.length||roster.length!==ids.size||
@@ -249,13 +317,131 @@ const TeacherReports=(()=>{
       if(!s.id||!s.name)throw Error('changed');
       notify(i,list.length);
       const prefix=String(i+1).padStart(3,'0')+(s.n?' - Lista '+fileLabel(s.n):'');
-      const pdf=report(section,s.id,days,source,alerts,records);
+      const pdf=report(section,s.id,days,source,alerts,records,branding);
       await zip.add(prefix+' - '+fileLabel(s.name)+'.pdf',pdf);
       notify(i+1,list.length);
       // Permitir repintar el avance y cancelar antes de entregar el archivo.
       await new Promise(resolve=>setTimeout(resolve,0));
     }
     if(active())return zip.finish();
+  }
+  // La firma y las observaciones solo viven en este diálogo.
+  function setupCover(form){
+    const {withCover,course,student,school,teacher,recipient,remarks,logo,signature}=form.elements;
+    const find=key=>form.querySelector('[data-'+key+']');
+    const sign=find('sign'),ctx=sign.getContext('2d');
+    const notes=new Map(),images=new Map();
+    let signed=false,stroke=null,selectedKey='';
+    const prepare=async file=>{
+      if(!['image/png','image/jpeg'].includes(file.type)||file.size>5*1024*1024)throw Error('image');
+      const bitmap=await createImageBitmap(file);
+      try{
+        const canvas=document.createElement('canvas');
+        const ratio=Math.min(1,1000/bitmap.width,650/bitmap.height);
+        canvas.width=Math.max(1,Math.round(bitmap.width*ratio));
+        canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+        canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+        return canvas;
+      }finally{bitmap.close();}
+    };
+    function encode(canvas){
+      if(!canvas)return null;
+      const copy=document.createElement('canvas');
+      copy.width=canvas.width;copy.height=canvas.height;
+      const c=copy.getContext('2d');
+      c.fillStyle='white';c.fillRect(0,0,copy.width,copy.height);c.drawImage(canvas,0,0);
+      const binary=atob(copy.toDataURL('image/jpeg',.94).split(',')[1]);
+      return {w:copy.width,h:copy.height,hex:Array.from(binary,ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join('')};
+    }
+    function clear(input){
+      images.delete(input);input.value='';input.setCustomValidity('');
+      if(input===logo){find('logo').hidden=find('clear-logo').hidden=true;}
+      else{ctx.clearRect(0,0,sign.width,sign.height);signed=false;stroke=null;}
+    }
+    find('clear-logo').onclick=()=>clear(logo);
+    find('clear-sign').onclick=()=>clear(signature);
+    for(const input of [logo,signature]){
+      input.onchange=()=>{
+        const file=input.files[0];
+        input.setCustomValidity('');
+        if(!file){clear(input);return;}
+        if(input===signature){ctx.clearRect(0,0,sign.width,sign.height);signed=false;}
+        else find('logo').hidden=find('clear-logo').hidden=true;
+        const job=prepare(file).then(canvas=>{
+          if(images.get(input)!==job)return null;
+          const dest=input===logo?find('logo'):sign;
+          const c=dest.getContext('2d');
+          const ratio=Math.min(dest.width/canvas.width,dest.height/canvas.height);
+          const w=canvas.width*ratio,h=canvas.height*ratio;
+          c.clearRect(0,0,dest.width,dest.height);
+          c.drawImage(canvas,(dest.width-w)/2,(dest.height-h)/2,w,h);
+          if(input===logo)dest.hidden=find('clear-logo').hidden=false;
+          return canvas;
+        }).catch(()=>{
+          if(images.get(input)===job){
+            input.setCustomValidity('Elige una imagen PNG o JPG válida de hasta 5 MB.');
+            input.reportValidity();
+          }
+          return null;
+        });
+        images.set(input,job);
+      };
+    }
+    function point(e){
+      const b=sign.getBoundingClientRect();
+      return [(e.clientX-b.left)*sign.width/b.width,(e.clientY-b.top)*sign.height/b.height];
+    }
+    sign.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0||form.dataset.loading)return;
+      if(images.has(signature))clear(signature);
+      sign.setPointerCapture(e.pointerId);stroke=point(e);
+    };
+    sign.onpointermove=e=>{
+      if(!stroke||!sign.hasPointerCapture(e.pointerId)||form.dataset.loading)return;
+      ctx.beginPath();ctx.strokeStyle='#142944';ctx.lineWidth=4;ctx.lineCap='round';
+      ctx.moveTo(...stroke);stroke=point(e);ctx.lineTo(...stroke);ctx.stroke();signed=true;
+    };
+    sign.onlostpointercapture=()=>{stroke=null;};
+    function count(){
+      find('length').textContent=remarks.value.length+' de 400 caracteres · máximo 9 líneas impresas';
+    }
+    function selectNote(){
+      const batch=student.value==='zip';
+      const id=batch?recipient.value:student.value;
+      selectedKey=JSON.stringify([course.value,id]);
+      remarks.value=notes.get(selectedKey)||'';
+      remarks.disabled=!course.value;
+      find('note-label').textContent=id?'Observaciones individuales':'Observaciones generales del curso';
+      count();
+    }
+    remarks.oninput=()=>{
+      notes.set(selectedKey,remarks.value);count();
+    };
+    recipient.onchange=selectNote;
+    function update(){
+      const enabled=withCover.checked,batch=student.value==='zip';
+      find('cover').hidden=!enabled;
+      for(const elem of find('cover').querySelectorAll('input,textarea,select,button'))elem.disabled=!enabled;
+      school.required=teacher.required=enabled;
+      if(!enabled)return;
+      find('note-picker').hidden=!batch;
+      if(batch){
+        const previous=recipient.value;
+        recipient.replaceChildren(...Array.from(student.querySelectorAll('optgroup option'),o=>new Option(o.text,o.value)));
+        if(Array.from(recipient.options).some(o=>o.value===previous))recipient.value=previous;
+      }
+      selectNote();
+    }
+    update();
+    async function read(){
+      if(!withCover.checked)return null;
+      if(!school.value.trim()||!teacher.value.trim())throw Error('fields');
+      const [l,s]=await Promise.all([images.get(logo),images.get(signature)]);
+      if((images.has(logo)&&!l)||(images.has(signature)&&!s))throw Error('image');
+      return {school:school.value.trim(),teacher:teacher.value.trim(),term:form.elements.term.value,
+        logo:encode(l),signature:encode(signed?sign:s),note:id=>(notes.get(JSON.stringify([course.value,id]))||'').trim()};
+    }
+    return {update,read};
   }
   let modal;
   function close(){if(modal){modal.close();modal.remove();modal=null;}}
@@ -266,13 +452,41 @@ const TeacherReports=(()=>{
     const root=modal=document.createElement('dialog');
     root.className='rf rf-dialog';root.setAttribute('aria-label','Informes pedagógicos');
     root.innerHTML=`<div class="rf-head"><h2>Informes pedagógicos</h2><button class="btn" type="button">Cerrar ×</button></div>
-      <p>El resumen de curso no incluye nombres. Los informes individuales identifican a cada alumno. Las notas docentes quedan fuera de todos los informes.</p>
+      <p>El resumen de curso no incluye nombres. Los informes individuales identifican a cada alumno. Las notas privadas de intervención no se incluyen.</p>
       <form><div class="rf-fields">
         <label>Curso<select name="course" required></select></label>
         <label>Informe<select name="student"></select></label>
         <label>Resultados por habilidad<select name="period"><option value="30">Últimos 30 días</option><option value="120">Últimos 120 días</option><option value="400">Este año escolar</option></select></label>
       </div>
       <p>El período comienza como mínimo el 1 de enero. Las alertas siempre comparan las dos últimas semanas completas y las intervenciones corresponden al año escolar actual.</p>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
+        <input name="withCover" type="checkbox">Agregar portada institucional
+      </label>
+      <div data-cover hidden style="border:1px solid #50637a;border-radius:14px;padding:14px">
+        <div class="rf-fields">
+          <label>Colegio<input name="school" maxlength="85" autocomplete="off" placeholder="Nombre del establecimiento"></label>
+          <label>Docente<input name="teacher" maxlength="72" autocomplete="off" placeholder="Nombre y apellido"></label>
+          <label>Semestre<select name="term"><option>Primer semestre</option><option>Segundo semestre</option><option>Año completo</option></select></label>
+        </div>
+        <small>El curso se toma de la selección superior. El semestre identifica la portada y el período de resultados se elige por separado.</small>
+        <div class="rf-fields">
+          <div style="min-width:0"><label>Logo del colegio (opcional)<input name="logo" type="file" accept="image/png,image/jpeg"></label>
+            <canvas data-logo width="400" height="180" hidden style="width:100%;background:white;border-radius:8px"></canvas>
+            <button type="button" class="btn" data-clear-logo hidden>Quitar logo</button>
+          </div>
+          <div style="min-width:0"><label>Firma docente (opcional)<input name="signature" type="file" accept="image/png,image/jpeg"></label>
+            <canvas data-sign width="860" height="236" style="display:block;width:100%;touch-action:none;background:white;border-radius:8px;cursor:crosshair;margin:5px 0" aria-label="Dibuja tu firma en este recuadro"></canvas>
+            <button type="button" class="btn" data-clear-sign>Limpiar firma</button>
+          </div>
+        </div>
+        <p>Usa archivos PNG o JPG de hasta 5 MB. Puedes dibujar la firma en el recuadro blanco o dejarlo vacío para firmar en papel. El logo y la firma se aplican a todos los PDF de esta descarga.</p>
+        <div data-note-picker hidden><label>Observaciones para<select name="recipient"></select></label></div>
+        <label><span data-note-label>Observaciones</span>
+          <textarea name="remarks" rows="3" maxlength="400" autocomplete="off" placeholder="Opcional. Deja este espacio vacío si prefieres escribir a mano."></textarea>
+        </label>
+        <small data-length></small>
+        <p>Las observaciones se imprimen en la portada del destinatario elegido. La configuración se borra al cerrar el diálogo.</p>
+      </div>
       <div hidden data-bulk><strong></strong><p>Incluye a quienes aún no tienen respuestas. El ZIP contiene datos personales. Extrae y comparte únicamente el PDF de cada familia.</p>
         <progress hidden aria-label="PDF preparados" style="width:100%"></progress></div>
       <p role="status" aria-live="polite"></p><button type="submit" class="btn green">Descargar PDF</button></form>
@@ -285,6 +499,7 @@ const TeacherReports=(()=>{
     if(groups.includes($('f-sec').value))course.value=$('f-sec').value;
     const notice=root.querySelector('[data-bulk]'),progress=notice.querySelector('progress');
     const submit=form.querySelector('[type=submit]'),exit=root.querySelector('button');
+    const institution=setupCover(form);
     let roster=[];
     function describe(){
       const batch=student.value==='zip';
@@ -292,6 +507,7 @@ const TeacherReports=(()=>{
       progress.hidden=true;
       notice.hidden=!batch;
       notice.querySelector('strong').textContent=roster.length+' informes individuales en una sola descarga';
+      institution.update();
       submit.textContent=batch?'Descargar ZIP':'Descargar PDF';
     }
     function populate(){
@@ -308,7 +524,9 @@ const TeacherReports=(()=>{
       describe();
     }
     populate();course.onchange=populate;
-    form.onchange=describe;
+    form.onchange=e=>{
+      if(!form.dataset.loading && [student,form.elements.withCover,period].includes(e.target))describe();
+    };
     root.querySelector('button').onclick=close;
     root.oncancel=e=>{e.preventDefault();close();};
     document.body.append(root);root.showModal();
@@ -323,6 +541,8 @@ const TeacherReports=(()=>{
       const disable=v=>Array.from(form.elements).forEach(x=>x.disabled=v);
       disable(true);status.textContent='Preparando el informe…';
       try{
+        const branding=await institution.read();
+        if(!active())return;
         const call=async(fn,args)=>{
           const r=await db(fn,{p_token:token,...args});
           if(!r.ok)throw Error(r.error);
@@ -335,10 +555,10 @@ const TeacherReports=(()=>{
         ]);
         if(!active())return;
         if(source.section!==section||!source.year||!Array.isArray(alerts.rows)||(!alerts.early&&alerts.section!==section)||!Array.isArray(log.rows))throw Error();
-        const blob=batch?await bundle(roster,section,days,source,alerts,log.rows,active,(done,n)=>{
+        const blob=batch?await bundle(roster,section,days,source,alerts,log.rows,branding,active,(done,n)=>{
           progress.hidden=false;progress.max=n;progress.value=done;
           status.textContent='Preparando informes · '+done+' de '+n;
-        }):report(section,who,days,source,alerts,log.rows);
+        }):report(section,who,days,source,alerts,log.rows,branding);
         if(!active()||!blob)return;
         const a=document.createElement('a');
         a.download=batch?'Informes-ingles-'+fileLabel(section)+'-'+day(Date.now())+'.zip':'Informe-ingles-'+(who?'individual':'curso')+'-'+day(Date.now())+'.pdf';
@@ -348,9 +568,12 @@ const TeacherReports=(()=>{
         if(!active())return;
         if(err.message==='session'){close();expired();return;}
         progress.hidden=true;
+        if(err.message==='notes'){status.textContent='Reduce las observaciones de '+err.person+' a nueve líneas impresas.';return;}
+        if(err.message==='fields'){status.textContent='Escribe el colegio y el nombre docente.';return;}
+        if(err.message==='image'){status.textContent='Revisa el logo y la firma. Usa PNG o JPG de hasta 5 MB.';return;}
         if(err.message==='changed'){status.textContent='La matrícula cambió o está incompleta. Actualiza el panel antes de descargar el curso.';return;}
         status.textContent=err.message==='roster'?'No se encontró la matrícula. Actualiza el panel.':'No se pudo completar el informe. Revisa la conexión e inténtalo de nuevo.';
-      }finally{delete form.dataset.loading;disable(false);exit.textContent='Cerrar ×';}
+      }finally{delete form.dataset.loading;disable(false);institution.update();exit.textContent='Cerrar ×';}
     };
   }
   return {open,close};
