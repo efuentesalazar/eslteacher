@@ -547,6 +547,97 @@ async function openFicha(id, schoolYear){
     renderFicha(r, days);
   } catch(err){ if(seq!==openFicha.seq)return; $("ficha-body").innerHTML = `<div class="box empty">No se pudo cargar la ficha. Revisa tu internet. <button class="btn ghost sm" type="button" onclick="closeFicha()">Cerrar</button></div>`; }
 }
+function setupYearComparison(studentId){
+  const panel=$("year-skills"),body=$("year-skills-body"),token=ss.get("eslt_teacher");
+  let busy=false;
+  const format=n=>n.toLocaleString("es-CL",{maximumFractionDigits:1});
+  function show(years){
+    const all=years.map(y=>({...y,skills:ESLT_CURR.perfil(y.rows,y.section||"").habilidades}));
+    body.replaceChildren();
+    if(!all.length){body.textContent="Aún no hay resultados anuales.";return;}
+    const add=(parent,tag,text)=>{
+      const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+    };
+    const controls=add(body,"div","");controls.className="row";
+    function picker(label,options){
+      const wrap=add(controls,"label",label+" ");
+      const select=add(wrap,"select","");
+      select.style.maxWidth="100%";
+      for(const y of options)select.add(new Option(y.yr+(y.section?" · "+y.section:""),y.yr));
+      return select;
+    }
+    const target=picker("Año de referencia",all.length>1?all.slice(0,-1):all);
+    const base=all.length>1?picker("Comparar con",all.slice(1)):null;
+    const result=add(body,"div","");
+    function render(){
+      result.replaceChildren();
+      const current=all.find(y=>y.yr===+target.value);
+      const previous=base&&all.find(y=>y.yr===+base.value);
+      const min=ESLT_CURR.MIN;
+      const observed=s=>s.t>=min;
+      const rate=s=>100*s.ok/s.t;
+      const message=previous?"Cambio en puntos porcentuales (pp). Se necesitan al menos "+min+" preguntas por habilidad en cada año.":"Este es el primer año disponible. Se usará como punto de partida.";
+      add(result,"p",message+" Las actividades y su dificultad pueden variar entre cursos.").className="sub";
+      const grid=add(result,"div","");
+      grid.style.cssText="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))";
+      for(const skill of current.skills){
+        const prior=previous?.skills.find(s=>s.id===skill.id);
+        const card=add(grid,"article","");
+        card.style.cssText="min-width:0;border:1px solid #8499b755;border-radius:12px;padding:14px";
+        add(card,"strong",skill.name);
+        const bar=(y,s,color)=>{
+          const row=add(card,"div","");
+          row.style.cssText="display:flex;justify-content:space-between;gap:6px;margin-top:12px;font-size:14px;flex-wrap:wrap";
+          add(row,"span",String(y.yr));
+          add(row,"span",s.t?format(rate(s))+" % · "+s.ok+"/"+s.t:"Sin datos");
+          const track=add(card,"div","");
+          track.style.cssText="background:#8499b731;height:7px;border-radius:6px;margin:4px 0;overflow:hidden";
+          const fill=add(track,"div","");
+          fill.style.cssText="height:100%;background:"+color+";width:"+(s.t?rate(s):0)+"%";
+        };
+        if(prior)bar(previous,prior,"#93a8d7");
+        bar(current,skill,"#28bda0");
+        const labels=[];
+        if(observed(skill)&&skill.estado==="lv2")labels.push(prior?.estado==="lv2"?"Fortaleza sostenida":"Fortaleza actual");
+        if(prior&&observed(prior)&&observed(skill)){
+          const delta=Math.round((rate(skill)-rate(prior))*10)/10;
+          if(prior.estado==="lv0"&&skill.estado==="lv0")labels.push("Dificultad persistente");
+          labels.push(delta>0?"Avance +"+format(delta)+" pp":delta<0?"Descenso "+format(delta)+" pp":"Sin variación");
+        }else if(prior)labels.push("Faltan datos para comparar");
+        else if(!labels.length)labels.push(ESLT_CURR.ESTADOS[skill.estado]);
+        add(card,"p",labels.join(" · ")).style.cssText="font-size:14px;font-weight:700;margin:12px 0 0";
+      }
+      add(result,"p","Aciertos al primer intento por pregunta y juego en cada año. Fortaleza desde el 75 %. Dificultad persistente por debajo del 50 % en ambos años. El año en curso muestra resultados parciales.").className="sub";
+    }
+    if(base){
+      base.onchange=render;
+      target.onchange=()=>{
+        for(const option of base.options)option.disabled=+option.value>=+target.value;
+        if(+base.value>=+target.value)base.value=Array.from(base.options).find(o=>!o.disabled).value;
+        render();
+      };
+    }
+    render();
+  }
+  async function load(){
+    if(busy||!token||!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+    busy=true;body.textContent="Consultando los primeros intentos…";
+    try{
+      const result=await db("eslt_teacher_student_years",{p_token:token,p_student:studentId});
+      if(!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+      if(result.error==="session"){closeFicha();expired();return;}
+      if(!result.ok||!Array.isArray(result.years))throw Error();
+      show(result.years);
+    }catch{
+      if(!panel.isConnected||ss.get("eslt_teacher")!==token)return;
+      body.textContent="No se pudo cargar la comparación. ";
+      const retry=document.createElement("button");
+      retry.type="button";retry.className="btn ghost sm";retry.textContent="Reintentar";
+      retry.onclick=load;body.append(retry);
+    }finally{busy=false;}
+  }
+  panel.ontoggle=()=>{if(panel.open&&!body.childElementCount)load();};
+}
 function setupNoteHistory(studentId){
   const panel=$("note-history"),body=$("note-history-body");
   const token=ss.get("eslt_teacher");
@@ -612,6 +703,10 @@ function renderFicha(r, days){
       <div class="card"><b>${mins}<span style="font-size:16px;color:var(--mut)"> min</span></b><span>Respondiendo preguntas (solo juegos que miden el tiempo)</span></div>
     </div>
     ${games.length ? '<div><label>Juego para analizar <select style="max-width:100%" id="student-game"></select></label><div id="student-progress"></div></div>' : ''}
+    <details class="box" id="year-skills">
+      <summary style="cursor:pointer;font-weight:700">Comparación anual por habilidad</summary>
+      <div id="year-skills-body" aria-live="polite"></div>
+    </details>
     <details class="box noprint" id="note-history">
       <summary style="cursor:pointer;font-weight:700">Historial de observaciones</summary>
       <p class="sub">Último texto de portada por curso y período del año actual y el anterior. La fecha indica la última actualización del registro. Los borradores pendientes quedan fuera.</p>
@@ -639,6 +734,7 @@ function renderFicha(r, days){
       <div class="table"><table><thead><tr><th>Fecha</th><th>Juego</th><th>Pregunta</th><th>Respondió</th><th>Correcta</th></tr></thead><tbody>
       ${wrong.map(w => `<tr><td>${fmtDate(w.at)}</td><td style="white-space:normal;min-width:120px">${esc(gshort(w.game))}<br><span class="skill">${esc(sname(w.game, w.skill))}</span></td>
         <td class="q">${esc(w.question)}</td><td class="wrapcell">${esc(w.chosen || "—")}</td><td class="wrapcell" style="color:inherit">${esc(w.right_answer || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
+  setupYearComparison(s.id);
   setupNoteHistory(s.id);
   if(games.length) {
     const select=$("student-game");
