@@ -112,6 +112,7 @@
     <div class="row" style="margin-top:20px">
       <button class="btn play" id="p-save" type="button">✓ Save · Guardar</button>
       <button class="btn talk" id="p-report" type="button">📤 Enviar reporte al profe</button>
+      <a class="btn" href="mi-avance.html#refuerzos">Mis refuerzos</a>
       <a class="btn" href="mi-avance.html">📈 Mi avance · My progress</a>
     </div>
     <p class="note" id="p-report-note" style="margin-top:12px">“Enviar reporte al profe” manda tu progreso directo a tu profesor. Necesitas ingresar con tu RUT.</p>
@@ -181,6 +182,7 @@
     <p class="lead reveal d1">Elige tu nivel, entra al mundo y gana puntos respondiendo en inglés. Ahora también puedes grabar tu voz y practicar tu pronunciación.</p>
     <div class="row reveal d2">
       <button class="btn hint hidden" id="hero-login" type="button">🔑 Entrar con tu RUT · Log in</button>
+      <a id="practice-link" class="btn hint hidden" href="mi-avance.html#refuerzos">Mis refuerzos</a>
       <a class="btn play" href="#worlds">▶ Explore games</a>
       <a class="btn talk" href="#speak">🎙 Practice speaking</a>
       <button class="btn ghost" data-share type="button">📤 Share · Compartir</button>
@@ -396,5 +398,23 @@
 <script src="assets/js/portada/diagnostico.js"></script>
 <script src="assets/js/portada/zone.js"></script>
 <script src="assets/js/portada/perfil.js"></script>
+<script>
+(() => {
+  const link=document.getElementById("practice-link");
+  async function pending(){
+    const token=getSession()?.token;
+    link.classList.toggle("hidden",!token);link.textContent="Mis refuerzos";
+    if(!token)return;
+    try {
+      const r=await db("eslt_my_practice",{p_token:token,p_action:"pending",p_data:{}});
+      if(getSession()?.token===token&&r.ok&&r.n)link.textContent="Mis refuerzos ("+r.n+")";
+    } catch {}
+  }
+  new MutationObserver(pending).observe(document.getElementById("login"),{attributes:true,attributeFilter:["class"]});
+  addEventListener("pageshow",pending);
+  addEventListener("storage",e=>{if(e.key==="eslt_session")pending();});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)pending();});
+})();
+</script>
 </body>
 </html>

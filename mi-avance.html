@@ -74,10 +74,12 @@ select option{background:var(--card)}
   .lv0,.lv1,.lv2,.sk .bar,.sk .bar i,.days .d i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
+<link rel="stylesheet" href="assets/js/eslt-practice.css">
 </head>
 <body>
 <div class="wrap" id="app"><div class="box center"><p>Cargando…</p></div></div>
 
+<script src="assets/js/eslt-practice-student.js"></script>
 <script src="assets/js/eslt-games.js"></script>
 <script src="assets/js/eslt-curriculo.js"></script>
 <script>
@@ -119,7 +121,9 @@ async function load(){
       if (r.error === "session"){ try { localStorage.removeItem("eslt_session"); } catch(e){} return showLogin("Tu sesión venció."); }
       throw new Error(r.error);
     }
+    if(session()?.token!==s.token)return;
     render(r);
+    MyPractice.mount($("refuerzos"),s.token);
   } catch(err){
     $("app").innerHTML = `<div class="box center"><h2>No se pudo cargar tu avance</h2><p>Revisa tu conexión a internet e inténtalo otra vez.</p>
       <div class="row" style="justify-content:center"><button class="btn green" type="button" onclick="load()">↻ Reintentar</button><a class="btn" href="./">← Volver al inicio</a></div></div>`;
@@ -146,6 +150,7 @@ function render(r){
       </div>
     </header>
 
+    <section class="rf" id="refuerzos" aria-label="Mis refuerzos">Cargando refuerzos…</section>
     <div class="cards">
       <div class="card"><b>${total}</b><span>Preguntas respondidas</span></div>
       <div class="card"><b>${first[1] ? pct(first[0], first[1]) + "%" : "—"}</b><span>Correctas al primer intento</span></div>
@@ -199,6 +204,7 @@ function render(r){
   });
 }
 
+addEventListener("storage",e=>{if(e.key==="eslt_session"){ $("app").replaceChildren(); load(); }});
 load();
 </script>
 </body>

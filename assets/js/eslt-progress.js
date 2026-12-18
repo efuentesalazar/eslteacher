@@ -78,7 +78,8 @@ const Progress = (() => {
     const skill=k=>Object.hasOwn(game.skills,k)?game.skills[k]:k;
     panel.innerHTML=`
       <div class="pr-head"><div><div class="cap">Primer intento · ${data.year} · ${days>=400?'Año completo':'Últimos '+days+' días'}</div>
-      <h2>Progreso y refuerzo</h2></div><button class="btn ghost sm noprint" data-csv>CSV mensual ↓</button></div>
+      <h2>Progreso y refuerzo</h2></div><div class="row noprint"><button class="btn green sm" data-assign>Asignar refuerzo</button>
+      <button class="btn ghost sm" data-csv>CSV mensual ↓</button></div></div>
       <p class="sub">Cada pregunta cuenta una vez por alumno en el período. Los reintentos posteriores quedan fuera. El contenido corresponde al tema o actividad registrado por el juego.</p>
       <div class="pr-form">
         <label ${individual?'hidden':''}>Alumno<select data-id="sid"></select></label>
@@ -155,6 +156,16 @@ const Progress = (() => {
         ${people.map(([id,msg])=>`<button class="pr-link" data-key="sid" data-value="${esc(id)}">${esc(names.get(id).name)} · ${msg}</button>`).join('')}</details>`:''}
         <p class="sub">Las sugerencias orientan la práctica. Para el grupo, cada primer intento pesa igual. Revisa cuántos alumnos participaron antes de generalizar.</p>`;
       const dl=panel.querySelector('[data-csv]');
+      panel.querySelector('[data-assign]').onclick=()=>{
+        const baseline=new Map(split(subset,'sid').map(s=>[s.id,s]));
+        const students=[...names].filter(([id])=>!sid||id===sid).map(([id,s])=>({
+          sid:id,name:s.name,section:s.section,hits:baseline.get(id)?.hits||0,n:baseline.get(id)?.n||0
+        }));
+        const period=[data.year,days<400?'Últimos '+days+' días':'',month?months[month-1]:''].filter(Boolean).join(' · ');
+        const group=root.id==='sc-progress'?document.getElementById('sc-select')?.selectedOptions[0]?.textContent:
+          [...new Set(students.map(s=>s.section))].join(', ');
+        PracticeTeacher.create({students,source:{group,gid,game:game.name,skill:k?skill(k):'',topic,period}});
+      };
       dl.disabled=!subset.length;
       dl.onclick=()=>csv(subset,names,skill,game.name,data.year);
     }
