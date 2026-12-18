@@ -15,7 +15,8 @@ const Interventions=(()=>{
     sequence++;
     if(modal){modal.close();modal.remove();modal=null;}
   }
-  function compare(r){
+  const outcomes={up:'Aumento',same:'Sin cambio',down:'Descenso',few:'Faltan datos'};
+  function metrics(r){
     const idle=r.kind==='idle';
     function score(sample){
       if(idle)return {v:sample.days,label:sample.days+' días con respuestas'};
@@ -31,6 +32,11 @@ const Interventions=(()=>{
     const result=!r.ready?'Seguimiento parcial. Espera al cierre del período para comparar.':
       !enough?'Evidencia insuficiente. Se requieren cinco preguntas distintas de la habilidad en cada período.':
       delta===0?'Sin variación registrada.':(delta>0?'+':'')+delta.toLocaleString('es-CL')+(idle?' días con respuestas':' puntos porcentuales');
+    const outcome=!enough?'few':delta>0?'up':delta<0?'down':'same';
+    return {a,b,idle,result,outcome};
+  }
+  function compare(r){
+    const {a,b,idle,result}=metrics(r);
     const scale=idle?Math.max(14,a.v,b.v):100;
     const bar=(label,s)=>'<div>'+label+'<strong>'+s.label+'</strong><progress aria-label="'+label+'" max="'+scale+'" value="'+s.v+'"></progress></div>';
     return '<h3>Antes y después</h3><p>Dos períodos de 14 días desde el momento del registro, uno anterior y otro posterior. Solo juegos y portada. '+
@@ -48,7 +54,7 @@ const Interventions=(()=>{
     root.oncancel=e=>{e.preventDefault();close();};
     document.body.append(root);root.showModal();
     const find=id=>root.querySelector('[data-int="'+id+'"]');
-    let query='',filter='',course=context?.section||'';
+    let query='',filter='',kind='',result='',course=context?.section||'';
     function page(html){
       root.innerHTML='<div class="rf-head"><h2>Intervenciones pedagógicas</h2>'+btn('exit','Cerrar ×')+'</div>'+
         '<p data-int="status" role="status"></p>'+html;
@@ -83,17 +89,61 @@ const Interventions=(()=>{
         const groups=[...new Set(rows.map(x=>x.section))].sort();
         if(!groups.includes(course))course='';
         page('<div class="rf-fields"><label>Curso al registrar<select data-int="group"><option value="">Todos</option>'+
-          opts(Object.fromEntries(groups.map(x=>[x,x])))+'</select></label><label>Estado<select data-int="filter"><option value="">Todos</option>'+
-          opts(states)+'</select></label><label>Alumno<input type="search" data-int="query"></label></div><div data-int="rows"></div>');
+          opts(Object.fromEntries(groups.map(x=>[x,x])))+'</select></label><label>Alerta<select data-int="kind"><option value="">Todas</option>'+
+          opts(kinds)+'</select></label><label>Alumno<input type="search" data-int="query"></label></div>'+
+          '<div class="int-status">'+['due','waiting','done'].map(k=>'<button type="button" data-int="'+k+'"><b></b>'+states[k]+'</button>').join('')+'</div>'+
+          '<div data-int="next"></div><div data-int="summary"></div>'+
+          '<div class="rf-fields"><label>Estado<select data-int="filter"><option value="">Todos</option>'+opts(states)+'</select></label>'+
+          '<label>Resultado<select data-int="result"><option value="">Todos</option>'+opts(outcomes)+'</select></label></div>'+
+          '<div class="rf-row"><small data-int="count" role="status"></small>'+btn('clear','Limpiar filtros')+btn('list','Actualizar')+'</div><div data-int="rows"></div>');
+        const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+        const rank={due:0,waiting:1,done:2};
+        const order=(a,b)=>rank[state(a)]-rank[state(b)]||
+          (a.reviewed?Date.parse(b.reviewed)-Date.parse(a.reviewed):Date.parse(a.due)-Date.parse(b.due));
+        const results=new Map(rows.filter(r=>r.reviewed).map(r=>[r.id,metrics(r)]));
+        function chart(title,items){
+          if(!items.length)return '';
+          const bars=Object.entries(outcomes).map(([key,text])=>{
+            const count=items.filter(x=>results.get(x.id).outcome===key).length;
+            return '<div class="int-stat"><span>'+text+'</span><progress aria-label="'+text+'" value="'+count+'" max="'+items.length+'"></progress><b>'+count+'/'+items.length+'</b></div>';
+          }).join('');
+          return '<div><strong>'+title+'</strong>'+bars+'</div>';
+        }
         function draw(){
           query=find('query').value;filter=find('filter').value;course=find('group').value;
-          const list=rows.filter(x=>(!course||course===x.section)&&(!filter||state(x)===filter)&&x.name.toLowerCase().includes(query.trim().toLowerCase()));
+          kind=find('kind').value;result=find('result').value;
+          const group=rows.filter(x=>(!course||course===x.section)&&(!kind||x.kind===kind)&&normalize(x.name).includes(normalize(query.trim()))).sort(order);
+          for(const k of Object.keys(states)){
+            find(k).querySelector('b').textContent=group.filter(x=>state(x)===k).length;
+            find(k).setAttribute('aria-pressed',String(k===filter));
+          }
+          const first=group.find(x=>!x.reviewed);
+          find('next').innerHTML=first?'<div class="int-next"><div><small>'+(first.ready?'Evaluación pendiente desde ':'Próxima evaluación · ')+
+            date(first.due)+'</small><b>'+title(first)+'</b> · '+topic(first)+'</div>'+btn('jump',first.ready?'Evaluar ahora':'Ver seguimiento')+'</div>':'';
+          if(first)find('jump').onclick=()=>detail(first.id);
+          const done=group.filter(x=>x.reviewed);
+          const summary=find('summary');
+          const expanded=summary.querySelector('details')?.open;
+          summary.innerHTML=done.length?'<details '+(expanded?'open':'')+'><summary>Resultados de las intervenciones evaluadas ('+done.length+')</summary>'+
+            '<p>El resumen cuenta intervenciones según curso, alerta y nombre. Los filtros de estado y resultado se aplican a la lista. Las variaciones no demuestran por sí solas el efecto de una acción.</p>'+
+            chart('Aciertos al primer intento',done.filter(x=>x.kind!=='idle'))+chart('Días con respuestas',done.filter(x=>x.kind==='idle'))+'</details>':'';
+          const list=group.filter(x=>(!filter||state(x)===filter)&&(!result||results.get(x.id)?.outcome===result));
+          find('count').textContent=list.length+' de '+group.length+' intervenciones';
           find('rows').innerHTML=list.map((x,i)=>'<div class="wg-item"><div><b>'+title(x)+'</b><p>'+topic(x)+' · '+date(x.started)+'</p><small>'+
-            states[state(x)]+' · '+(x.reviewed?decisions[x.decision]:'Evaluar desde '+date(x.due))+'</small></div>'+btn('row'+i,x.ready&&!x.reviewed?'Evaluar':'Ver seguimiento')+'</div>').join('')||'<p>Sin intervenciones para esta selección.</p>';
+            states[state(x)]+' · '+(x.reviewed?decisions[x.decision]:'Evaluar desde '+date(x.due))+'</small>'+
+            (x.reviewed?'<small>'+esc(results.get(x.id).result)+'</small>':'')+'</div>'+btn('row'+i,x.ready&&!x.reviewed?'Evaluar':'Ver seguimiento')+'</div>').join('')||'<p>Sin intervenciones para esta selección.</p>';
           list.forEach((x,i)=>find('row'+i).onclick=()=>detail(x.id));
         }
         find('query').value=query;find('filter').value=filter;find('group').value=course;
-        find('query').oninput=find('group').onchange=find('filter').onchange=draw;draw();
+        find('kind').value=kind;find('result').value=result;
+        find('query').oninput=find('group').onchange=find('kind').onchange=draw;
+        find('filter').onchange=()=>{if(find('filter').value!=='done')find('result').value='';draw();};
+        find('result').onchange=()=>{if(find('result').value)find('filter').value='done';draw();};
+        for(const k of Object.keys(states))find(k).onclick=()=>{
+          find('filter').value=filter===k?'':k;find('result').value='';draw();
+        };
+        find('clear').onclick=()=>{for(const k of ['group','query','kind','filter','result'])find(k).value='';draw();};
+        draw();
       });
     }
     function detail(id){

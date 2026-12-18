@@ -57,3 +57,15 @@
 .int-log .wg-bars strong{display:block;margin:8px 0}
 .int-log [data-int=status]:not(:empty){padding:10px;color:#ffdf99}
 .int-log .wg-item{background:#142138}
+
+.int-status{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.int-status button{cursor:pointer;background:#192841;color:#e3efff;font:inherit;font-size:14px;min-height:78px;border:1px solid #486184;border-radius:14px;padding:8px}
+.int-status b{display:block;font-size:23px;line-height:1.2}
+.int-status [data-int=due] b{color:#ffda96}
+.int-status [aria-pressed=true],.int-status button:hover{border-color:#ace9ff;background:#254863}
+.int-next{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-radius:12px;background:#202d4b;border-left:3px solid #ffda96;padding:14px}
+.int-log summary{color:#9ce4ff;cursor:pointer;padding:12px 0}
+.int-stat{display:grid;grid-template-columns:minmax(92px,1fr) 1.4fr auto;align-items:center;gap:10px;font-size:14px;padding:5px 0}
+.int-stat progress{width:100%;min-width:0;accent-color:#62daca}
+.int-stat:last-child{margin-bottom:12px}
+@media(max-width:480px){.int-status button{padding:5px;font-size:12px}.int-status{gap:4px}}
