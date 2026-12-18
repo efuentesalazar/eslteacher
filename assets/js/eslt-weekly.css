@@ -40,3 +40,12 @@
 .wg-period:first-of-type i span{background:#99bfff}
 .wg-overview [data-w=compare]:not(:empty){margin:12px 0}
 .wg-overview [data-w=compare] button{max-width:100%;white-space:normal;height:auto}
+
+.wg-alerts{background:#191f38;border:1px solid #475473;border-radius:14px;padding:12px 16px;margin:12px 0}
+.wg-alerts summary{color:#ffdf9f;font-weight:600;cursor:pointer;padding:5px 0}
+.wg-types,.wg-case{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.wg-types button{font:inherit;cursor:pointer;border:1px solid #6a7f9c;color:#e3f0ff;background:#131e34;padding:10px;border-radius:12px}
+.wg-types button[aria-pressed=true]{background:#ffe1ac;color:#1a2538}
+.wg-case{justify-content:space-between;border-top:1px solid #374668;padding:12px 0}
+.wg-case>div{flex:1 1 235px;min-width:0}
+.wg-item:focus{outline:3px solid #8dd9ff;outline-offset:2px}

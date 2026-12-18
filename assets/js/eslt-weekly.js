@@ -33,6 +33,39 @@ const WeeklyGoals=(()=>{
     return '<div class="wg-draft"><strong>Propuesta · '+labels[d.skill]+'</strong><p>'+esc(d.reason)+'</p>'+
       '<b>'+d.minimum+' preguntas distintas · '+d.target+' % de aciertos</b></div>';
   }
+  // Nunca interpretar una semana sin muestra como 0 % de aciertos.
+  function detect(rows){
+    const counts=[0,1].map(i=>rows.filter(x=>x.stats.some(s=>s[0]===i)).length);
+    const signals=[];
+    const add=(sid,type,skill,detail)=>signals.push({sid,type,skill,detail});
+    for(const x of rows){
+      if(!x.full)continue;
+      if(!x.stats.length&&!x.recent&&!x.practice&&counts.every(Boolean)){
+        add(x.sid,'idle','','Sin respuestas en juegos ni en la portada, sin actividad registrada en refuerzos y sin reanudación esta semana.');
+      }
+      const skills=new Map();
+      for(const [slot,game,k,hits,n] of x.stats){
+        const key=ESLT_CURR.skillOf(game,k);
+        if(!key)continue;
+        if(!skills.has(key))skills.set(key,[[0,0],[0,0]]);
+        const total=skills.get(key)[slot];
+        total[0]+=hits;total[1]+=n;
+      }
+      for(const [key,[[a,b],[c,d]]] of skills){
+        if(Math.min(b,d)<ESLT_CURR.MIN)continue;
+        const pct=(h,n)=>(Math.floor(1000*h/n)/10).toLocaleString('es-CL')+' %';
+        const detail=a+'/'+b+' ('+pct(a,b)+') → '+c+'/'+d+' ('+pct(c,d)+')';
+        if(2*a<b&&2*c<d)add(x.sid,'low',key,detail);
+        if(5*(a*d-c*b)>=b*d)add(x.sid,'drop',key,detail);
+      }
+    }
+    return {signals,canCheckParticipation:counts.every(Boolean)};
+  }
+  const reasons={
+    low:['Dificultad persistente','Repasa el contenido con ejemplos guiados y comprueba el avance con preguntas nuevas.'],
+    drop:['Retroceso','Revisa si cambió la dificultad de las actividades y confirma el resultado con ejercicios comparables.'],
+    idle:['Sin participación registrada','Comprueba el acceso, la asistencia y si hubo oportunidades de práctica antes de intervenir.']
+  };
   function measure(row){
     const g=row.goal;
     if(!g)return {status:'Sin meta'};
@@ -127,14 +160,69 @@ const WeeklyGoals=(()=>{
         <label>Habilidad de la meta<select data-w="skill"><option value="">Cualquier habilidad</option>${options(Object.entries({...labels,ALL:'Meta general'}))}</select></label>
         <label>Alumno<input type="search" data-w="search" placeholder="Buscar por nombre"></label></div>
         <div data-w="summary"></div>
+        <div data-w="alerts" aria-live="polite"></div>
         <div data-w="ideas" class="wg-ideas" role="status"></div>
         <p data-w="counts" aria-live="polite"></p><div data-w="editor"></div><div data-w="list"></div>`;
       const plain=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
       let request=0,ideas=new Map();
       const status=get('ideas');
+      async function loadAlerts(course,seq){
+        const box=get('alerts');
+        box.replaceChildren();
+        if(!course||r.week!==r.current)return;
+        const valid=()=>seq===request&&active()&&box.isConnected;
+        box.innerHTML='<p role="status">Revisando las dos últimas semanas completas…</p>';
+        try{
+          const res=await db('eslt_teacher_weekly_alerts',{p_token:token,p_section:course});
+          if(!valid())return;
+          if(res.error==='session'){close();expired();return;}
+          if(!res.ok||res.week!==r.current)throw Error();
+          if(res.early){box.innerHTML='<p>Aún no hay dos semanas completas del año para revisar alertas.</p>';return;}
+          if(res.section!==course||!Array.isArray(res.rows))throw Error();
+          const roster=new Map(r.rows.filter(x=>x.active&&x.section===course).map(x=>[x.sid,x]));
+          const data=res.rows.filter(x=>roster.has(x.sid));
+          const {signals,canCheckParticipation}=detect(data);
+          const flagged=new Set(signals.map(x=>x.sid));
+          const interval=range(shift(r.current,-14))+' → '+range(shift(r.current,-7));
+          box.innerHTML=`<details class="wg-alerts"><summary>Alertas pedagógicas · ${flagged.size} de ${roster.size} alumnos con señales</summary>
+            <p>${interval} · Curso completo, con o sin meta.</p>
+            <p>Primer intento por pregunta y juego. Se requieren al menos cinco preguntas de la misma habilidad en cada semana. Se señala un resultado inferior al 50 % ambas semanas o una caída de al menos 20 puntos porcentuales.</p>
+            <p>${canCheckParticipation?'La participación se revisa durante ambas semanas y se descarta la alerta si el alumno retomó la práctica.':'Se omitieron las alertas de participación porque falta actividad del curso en alguna semana.'} Se excluyen cuentas creadas durante el período. Verifica feriados y ausencias.</p>
+            <div class="wg-types"></div><div class="wg-cases"></div></details>`;
+          const types=box.querySelector('.wg-types'),cases=box.querySelector('.wg-cases');
+          if(!signals.length){cases.textContent='Sin señales con la evidencia disponible. Puede faltar práctica para comparar.';return;}
+          const keys=Object.keys(reasons);
+          function select(type){
+            for(const b of types.children)b.setAttribute('aria-pressed',String(b.dataset.type===type));
+            const list=signals.filter(x=>x.type===type);
+            cases.innerHTML='<p>'+reasons[type][1]+'</p>'+list.map((x,i)=>
+              '<div class="wg-case"><div><b>'+esc(roster.get(x.sid).name)+(x.skill?' · '+labels[x.skill]:'')+'</b>'+
+              '<small>'+esc(x.detail)+'</small></div>'+button('case'+i,'Ver alumno')+'</div>').join('');
+            list.forEach((x,i)=>get('case'+i).onclick=()=>{
+              get('skill').value=get('filter').value='';
+              get('search').value=roster.get(x.sid).name;
+              draw();
+              const item=[...get('list').children].find(el=>el.dataset.person===x.sid);
+              if(item){item.tabIndex=-1;item.focus();item.scrollIntoView({block:'center'});}
+            });
+          }
+          for(const key of keys){
+            const count=new Set(signals.filter(x=>x.type===key).map(x=>x.sid)).size;
+            const b=document.createElement('button');
+            b.type='button';b.dataset.type=key;b.disabled=!count;
+            b.textContent=reasons[key][0]+' · '+count;b.onclick=()=>select(key);types.append(b);
+          }
+          select(keys.find(key=>signals.some(x=>x.type===key)));
+        }catch{
+          if(!valid())return;
+          box.innerHTML='<p>No se pudieron revisar las alertas. Las metas siguen disponibles.</p>'+button('retryAlerts','Reintentar alertas');
+          get('retryAlerts').onclick=()=>loadAlerts(course,seq);
+        }
+      }
       async function suggest(retry=false){
         const seq=++request;
         const course=get('course').value;
+        loadAlerts(course,seq);
         ideas=new Map();
         const suggested=get('filter').querySelector('[value="suggested"]');
         if(suggested)suggested.disabled=!course;
@@ -269,7 +357,7 @@ const WeeklyGoals=(()=>{
         overview(group);
         const rows=group.filter(matchesSkill).filter(x=>(filter==='suggested'?ideas.get(x.sid)?.skill:!filter||measure(x).status===filter)&&plain(x.name).includes(plain(search.trim())));
         get('counts').textContent=rows.length+' de '+group.length+' alumnos visibles';
-        get('list').innerHTML=rows.map((x,i)=>`<div class="wg-item"><div><b>${esc(x.name)} · ${esc(x.section)}</b>${ideas.has(x.sid)?draftCard(ideas.get(x.sid)):progress(x,past)}</div>
+        get('list').innerHTML=rows.map((x,i)=>`<div class="wg-item" data-person="${esc(x.sid)}"><div><b>${esc(x.name)} · ${esc(x.section)}</b>${ideas.has(x.sid)?draftCard(ideas.get(x.sid)):progress(x,past)}</div>
           <div class="wg-actions">${ideas.get(x.sid)?.skill?button('review'+i,'Revisar propuesta'):''}
           ${!past&&x.active?button('edit'+i,x.goal?'Editar':'Asignar'):''}</div></div>`).join('')||'<p>Sin alumnos para estos filtros.</p>';
         rows.forEach((x,i)=>{
