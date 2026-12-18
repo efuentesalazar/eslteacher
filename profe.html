@@ -188,7 +188,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 
 <script src="assets/js/eslt-progress.js?v=4"></script>
 <script src="assets/js/eslt-compare.js"></script>
-<script src="assets/js/eslt-practice-teacher.js?v=4"></script>
+<script src="assets/js/eslt-practice-teacher.js?v=5"></script>
 <script src="assets/js/eslt-courses.js?v=2"></script>
 <script src="assets/js/eslt-annual.js"></script>
 <script src="assets/js/eslt-registration.js?v=code1"></script>
@@ -800,13 +800,14 @@ renderBackupBtn();
 let curr = null;
 async function loadCurr(){
   const t = ss.get("eslt_teacher"); if (!t) return;
+  curr=null;
+  const req = loadCurr.n = (loadCurr.n || 0) + 1;
   const sec = $("f-sec").value;
   if (!sec){ curr = null; $("analysis").innerHTML = `<div class="box"><h2>Elige un curso</h2><p class="sub" style="margin:0">Selecciona un curso arriba para ver el logro de los Objetivos de Aprendizaje de su programa de estudio.</p></div>`; return; }
   $("analysis").innerHTML = `<div class="box empty">Cargando currículum…</div>`;
-  const req = loadCurr.n = (loadCurr.n || 0) + 1;
   try {
     const r = await db("eslt_teacher_curriculum", { p_token: t, p_section: sec, p_days: period().days, p_year: period().year });
-    if (req !== loadCurr.n) return;
+    if (req !== loadCurr.n || t!==ss.get("eslt_teacher") || view!=="curr") return;
     if (!r.ok) return expired();
     curr = r; renderCurr();
   } catch(err){ $("analysis").innerHTML = `<div class="box empty">No se pudo cargar. Revisa tu internet y presiona ↻ Actualizar.</div>`; }
@@ -877,6 +878,104 @@ function setupCourseYears(section){
   }
   panel.ontoggle=()=>{if(panel.open&&!body.childElementCount)load();};
 }
+const heatSelections=new WeakMap();
+function setupHeatmap(all,query){
+  const root=$("heatmap"),C=ESLT_CURR,section=curr.section;
+  if(!all.length){root.textContent="No hay alumnos en este curso.";return;}
+  const skills=all[0].p.habilidades.map((skill,i)=>{
+    const items=all.map(x=>x.p.habilidades[i]);
+    return {i,name:skill.name,low:items.filter(h=>h.estado==="lv0").length,
+      process:items.filter(h=>h.estado==="lv1").length,valid:items.filter(h=>h.t>=C.MIN).length};
+  });
+  const priority=[...skills].sort((a,b)=>b.low-a.low||b.process-a.process||b.valid-a.valid)[0];
+  if(!heatSelections.has(curr))heatSelections.set(curr,{focus:priority.i,groups:skills.map(()=>new Set()),open:false});
+  const state=heatSelections.get(curr),historical=!!period().year;
+  const active=new Set(data.students.filter(s=>s.section===section).map(s=>s.id));
+  const visible=all.filter(x=>!query||x.s.name.toLowerCase().includes(query));
+  const label=$("f-days").selectedOptions[0].text;
+  root.open=state.open;
+  root.ontoggle=()=>{state.open=root.open;};
+  root.innerHTML=`<summary style="cursor:pointer;font-weight:700">Mapa de calor de aprendizajes · ${esc(section)}</summary>
+    <p class="sub">${esc(label)} · Aciertos al primer intento. Cada columna indica cuántos alumnos están por debajo del 50 % entre quienes respondieron al menos ${C.MIN} preguntas.</p>
+    <div class="legend"><span style="--c:#6a2130">Menos de 50 %</span><span style="--c:#5e4c10">50 a menos de 75 %</span><span style="--c:#22521c">75 % o más</span><span style="--c:#41465b">Pocos datos o sin respuestas</span></div>
+    <div class="row"><label>Habilidad <select data-focus style="max-width:100%">${skills.map(h=>`<option value="${h.i}">${esc(h.name)}</option>`).join("")}</select></label></div>
+    <p data-summary aria-live="polite" style="margin:12px 0;line-height:1.45"></p>
+    ${historical?'<p>Consulta histórica. Elige un período del año actual para formar grupos.</p>':`<div class="row" style="gap:8px;margin-bottom:12px">
+      <button class="btn ghost sm" data-group="lv0">Menos de 50 %</button>
+      <button class="btn ghost sm" data-group="lv1">En proceso</button>
+      <button class="btn ghost sm" data-group="both">Todos bajo 75 %</button>
+      <button class="btn ghost sm" data-clear>Limpiar grupo</button>
+    </div><p class="sub">Los botones reemplazan el grupo de esta habilidad usando todo el curso. Ajusta las casillas para personalizarlo. Al cambiar el curso o el período se reinicia la selección.</p>`}
+    <p class="sub">Desliza la tabla o elige una columna para ver esa habilidad junto al nombre.</p>
+    <div class="table" tabindex="0" role="region" aria-label="Resultados por alumno y habilidad" data-matrix></div>
+    ${historical?"":`<p data-selection aria-live="polite" style="margin:12px 0;overflow-wrap:anywhere"></p>
+      <button type="button" class="btn green" data-prepare>Preparar refuerzo</button>`}`;
+  const find=sel=>root.querySelector(sel),focus=find("[data-focus]"),matrix=find("[data-matrix]");
+  const group=()=>state.groups[state.focus];
+  const eligible=x=>active.has(x.s.id)&&x.p.habilidades[state.focus].t>=C.MIN;
+  function count(){
+    if(historical)return;
+    const selected=all.filter(x=>group().has(x.s.id));
+    find("[data-selection]").textContent=selected.length+" seleccionados"+(selected.length?" · "+selected.map(x=>x.s.name).join(", "):"");
+    find("[data-prepare]").disabled=!selected.length;
+  }
+  function draw(){
+    const h=skills[state.focus],i=h.i;
+    focus.value=String(i);
+    find("[data-summary]").textContent=h.name+" · "+h.low+" por reforzar · "+h.process+" en proceso · "+(all.length-h.valid)+" sin evidencia suficiente";
+    const sorted=[...visible].sort((a,b)=>{
+      const rank=x=>{const v=x.p.habilidades[i];return v.t>=C.MIN?v.ok/v.t:2;};
+      return rank(a)-rank(b)||a.s.name.localeCompare(b.s.name,"es");
+    });
+    const columns=[h,...skills.filter(v=>v.i!==i)];
+    const sticky="position:sticky;left:0;background:#1b1b36;width:145px;min-width:130px;max-width:160px;white-space:normal;overflow-wrap:anywhere";
+    matrix.innerHTML=`<table style="min-width:820px"><thead><tr><th style="${sticky};z-index:4">Alumno</th>
+      ${columns.map(k=>`<th scope="col" style="z-index:2;white-space:normal;text-align:center;min-width:105px">
+        <button data-column="${k.i}" aria-pressed="${k.i===i}" style="border:0;background:none;color:${k.i===i?'#7de5d2':'inherit'};font:inherit;cursor:pointer">${esc(k.name)}<br>${k.valid?k.low+" de "+k.valid:"Sin base"}</button></th>`).join("")}</tr></thead>
+      <tbody>${sorted.map((x,j)=>`<tr><td style="${sticky};z-index:1">
+       ${historical?"":`<input type="checkbox" aria-label="Seleccionar a ${esc(x.s.name)}" data-pick="${j}" ${eligible(x)?"":"disabled"} ${group().has(x.s.id)?"checked":""}>`} ${stuLink(x.s)}</td>
+       ${columns.map(k=>{
+         const v=x.p.habilidades[k.i],valid=v.t>=C.MIN;
+         const bg={lv0:"#6a2130",lv1:"#5e4c10",lv2:"#22521c"}[v.estado]||"#34394e";
+         const value=valid?(v.ok*100/v.t).toLocaleString("es-CL",{maximumFractionDigits:1})+" %":v.t?"Pocos datos":"—";
+         return `<td class="${valid?v.estado:""}" style="text-align:center;background:${bg}" title="${esc(k.name)} · ${esc(C.ESTADOS[v.estado])}">
+           ${value}<br><small>${v.t?v.ok+"/"+v.t:"Sin datos"}</small></td>`;
+       }).join("")}</tr>`).join("")}</tbody></table>${sorted.length?"":"<p>No hay coincidencias con la búsqueda.</p>"}`;
+    matrix.scrollLeft=0;
+    matrix.onchange=e=>{
+      if(!e.target.matches("[data-pick]"))return;
+      const x=sorted[+e.target.dataset.pick];
+      if(eligible(x)){if(e.target.checked)group().add(x.s.id);else group().delete(x.s.id);}
+      count();
+    };
+    count();
+  }
+  focus.onchange=()=>{state.focus=+focus.value;draw();};
+  matrix.onclick=e=>{
+    const btn=e.target.closest("[data-column]");
+    if(btn){state.focus=+btn.dataset.column;draw();find("[data-column]").focus();}
+  };
+  if(!historical){
+    for(const btn of root.querySelectorAll("[data-group]"))btn.onclick=()=>{
+      group().clear();
+      for(const x of all){
+        const v=x.p.habilidades[state.focus];
+        if(eligible(x)&&(btn.dataset.group==="both"?v.estado!=="lv2":v.estado===btn.dataset.group))group().add(x.s.id);
+      }
+      draw();
+    };
+    find("[data-clear]").onclick=()=>{group().clear();draw();};
+    find("[data-prepare]").onclick=()=>{
+      const students=all.filter(x=>group().has(x.s.id)&&eligible(x)).map(x=>{
+        const v=x.p.habilidades[state.focus];
+        return {sid:x.s.id,name:x.s.name,section,hits:v.ok,n:v.t};
+      });
+      if(students.length)PracticeTeacher.create({students,preselected:true,source:{
+        group:section,gid:"curriculum",game:"Mapa de aprendizajes",skill:skills[state.focus].name,topic:"",period:label}});
+    };
+  }
+  draw();
+}
 function renderCurr(){
   if (!curr || view !== "curr") return;
   const C = window.ESLT_CURR, sec = curr.section, q = $("f-q").value.trim().toLowerCase();
@@ -902,6 +1001,7 @@ function renderCurr(){
       <div class="card"><b>${oasG.filter(o => o.estado === "lv0").length}</b><span>Objetivos por lograr a nivel de curso (menos de 50%)</span></div>
     </div>
     <div class="box"><h2>Habilidades del curso</h2><p class="sub">Todas las respuestas de ${esc(sec)} en los juegos y en la portada, al primer intento.</p>${C.habHTML(G)}</div>
+    <details class="box noprint" id="heatmap"></details>
     <details class="box noprint" id="course-years">
       <summary style="cursor:pointer;font-weight:700">Comparación anual del curso · matrícula actual</summary>
       <div id="course-years-body" aria-live="polite"></div>
@@ -921,6 +1021,7 @@ function renderCurr(){
           return `<tr class="${p == null ? "none" : ""}"><td class="num">${x.s.n ?? ""}</td><td>${stuLink(x.s)}</td><td class="c ${p == null ? "lvn" : lv(p)}">${p == null ? "—" : p + "%"}</td>${cols.map(o => cell(by[o.n])).join("")}</tr>`; }).join("")}</tbody></table></div>`
         : `<div class="empty">Aún no hay respuestas de este curso en el período.</div>`}</div>
     <div class="box"><p class="sub" style="margin:0">Esto es la evidencia que entregan los juegos y la portada: cubren solo una parte de cada objetivo y casi nada de expresión oral y escrita, que se evalúan en clases. La relación entre cada juego y los objetivos es una propuesta que puedes ajustar (archivo <code>assets/js/eslt-curriculo.js</code>).</p></div>`;
+  setupHeatmap(all,q);
   setupCourseYears(sec);
 }
 

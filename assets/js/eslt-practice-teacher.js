@@ -127,7 +127,7 @@ const PracticeTeacher=(()=>{
       a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
     };
   }
-  function create({source,students}){
+  function create({source,students,preselected=false}){
     seq++;
     const focus=source.topic||source.skill||source.game;
     const suggested=packs.findIndex(p=>new RegExp(p[1],'i').test(focus));
@@ -141,7 +141,7 @@ const PracticeTeacher=(()=>{
         <div class="rf-row"><button type="button" class="btn ghost sm" data-suggest>Sugeridos (${chosen.length})</button>
         <button type="button" class="btn ghost sm" data-all>Todos</button><button type="button" class="btn ghost sm" data-none>Ninguno</button>
         <input type="search" aria-label="Buscar en la lista" placeholder="Buscar alumno…" data-search></div>
-        <div class="rf-names">${students.map((s,i)=>`<label><input type="checkbox" data-person="${i}" ${chosen.includes(s)||students.length===1?'checked':''}>
+        <div class="rf-names">${students.map((s,i)=>`<label><input type="checkbox" data-person="${i}" ${preselected||chosen.includes(s)||students.length===1?'checked':''}>
           <span>${esc(s.name)} · ${esc(s.section)}<small>${score(s.hits,s.n)}${s.n&&s.n<5?' · Muestra pequeña':''}</small></span></label>`).join('')}</div>
         <h3>2 · Prepara la actividad</h3>
         <div class="rf-fields"><label>Título<input required maxlength="100" name="title" value="${esc(('Refuerzo · '+focus).slice(0,100))}"></label>
