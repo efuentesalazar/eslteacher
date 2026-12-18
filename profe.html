@@ -121,6 +121,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 <link rel="stylesheet" href="assets/js/eslt-practice.css">
 <link rel="stylesheet" href="assets/js/eslt-compare.css">
 <link rel="stylesheet" href="assets/js/eslt-registration.css">
+<link rel="stylesheet" href="assets/js/eslt-weekly.css">
 </head>
 <body>
 
@@ -145,6 +146,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
       <button class="btn green" id="export" type="button">⬇ Descargar Excel</button>
       <button class="btn green" id="manage-students" type="button">Gestión de alumnos</button>
       <button class="btn green" id="practice-list" type="button">Refuerzos</button>
+      <button class="btn green" type="button" id="weekly-open">Metas semanales</button>
       <button class="btn ghost" id="annual-evidence" type="button">Historial anual</button>
       <button class="btn ghost" id="backup" type="button">💾 Respaldo</button>
       <button class="btn ghost" id="out" type="button">Salir</button>
@@ -189,6 +191,7 @@ td.q{white-space:normal;min-width:260px;max-width:460px;line-height:1.4}
 <script src="assets/js/eslt-registration.js"></script>
 <script src="assets/js/eslt-games.js"></script>
 <script src="assets/js/eslt-curriculo.js"></script>
+<script src="assets/js/eslt-weekly.js"></script>
 <script>
 const DB_URL = "https://tlihbmgokuhvppbchvrz.supabase.co";
 const DB_KEY = "sb_publishable_nGgOCuUUuXKK7gx957LYhg_Jf2V4TJC";
@@ -269,11 +272,12 @@ const TOT = s => heatFirst ? Progress.first([s]) : Object.values(SK(s)).reduce((
 const stuLink = s => `<a class="stu" href="#" data-stu="${esc(s.id)}" title="Ver la ficha de ${esc(s.name)}">${esc(s.name)}</a>`;
 const pct = Progress.pct;
 const progressRequest = (fn, args) => db(fn, {...args,p_token:ss.get("eslt_teacher")});
- $("annual-evidence").onclick=AnnualEvidence.open;
+$("weekly-open").onclick=WeeklyGoals.open;
+$("annual-evidence").onclick=AnnualEvidence.open;
 $("manage-students").onclick=Registration.open;
 $("practice-list").onclick=PracticeTeacher.list;
 function clearProgress(){
-  AnnualEvidence.close(); Registration.close(); PracticeTeacher.close();
+  WeeklyGoals.close(); AnnualEvidence.close(); Registration.close(); PracticeTeacher.close();
   an=null; loadAnalysis.n=(loadAnalysis.n||0)+1;
   $("analysis").replaceChildren(); closeFicha();
 }
@@ -469,7 +473,7 @@ $("export").addEventListener("click", () => {
    (8 fallos en 15 min bloquean 15 min; 20 en un día bloquean hasta el día siguiente)
    ===================================================================== */
 let locks = {};
-function expired(){ schoolCourses.reset(); clearProgress(); ss.set("eslt_teacher", null); $("gate").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate-msg").textContent = "Tu sesión expiró. Ingresa otra vez."; }
+function expired(){ WeeklyGoals.close(); schoolCourses.reset(); clearProgress(); ss.set("eslt_teacher", null); $("gate").classList.remove("hidden"); $("app").classList.add("hidden"); $("gate-msg").textContent = "Tu sesión expiró. Ingresa otra vez."; }
 const lockState = l => !l ? 0 : l.f24 >= 20 ? 3 : l.f15 >= 8 ? 2 : 1;
 async function loadLocks(){
   const t = ss.get("eslt_teacher"); if (!t) return;
@@ -631,7 +635,7 @@ $("backup").addEventListener("click", async () => {
     a.download = `respaldo-eslteacher-${new Date().toISOString().slice(0, 10)}.json`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     try { localStorage.setItem(BK_KEY, new Date().toISOString()); } catch(e){}
-    alert(`Respaldo descargado: ${out.students.length} alumnos, ${out.reports.length} reportes, ${out.answers.length} respuestas y ${out.terra_lingua.length} avances de Terra Lingua. Incluye ${out.enrollment.length} matrículas, ${out.courses.length} grupos, ${out.tasks.length} refuerzos, ${out.roster.length} registros de seguimiento y ${out.archive.length} resúmenes archivados.\n\nGuárdalo en tu carpeta privada (eslteacher-PRIVADO): tiene nombres de alumnos. No lo subas a GitHub ni lo compartas.`);
+    alert(`Respaldo descargado: ${out.students.length} alumnos, ${out.reports.length} reportes, ${out.answers.length} respuestas y ${out.terra_lingua.length} avances de Terra Lingua. Incluye ${out.enrollment.length} matrículas, ${out.courses.length} grupos, ${out.tasks.length} refuerzos, ${out.roster.length} registros de seguimiento y ${out.archive.length} resúmenes archivados y ${out.weekly.length} metas semanales.\n\nGuárdalo en tu carpeta privada (eslteacher-PRIVADO): tiene nombres de alumnos. No lo subas a GitHub ni lo compartas.`);
   } catch(err){
     if (err.message === "session") expired(); else if(err.message==="changed") alert("Los totales cambiaron durante la descarga. Vuelve a generar el respaldo."); else alert("No se pudo completar el respaldo. Revisa tu internet e inténtalo otra vez.");
   } finally { b.disabled = false; renderBackupBtn(); }

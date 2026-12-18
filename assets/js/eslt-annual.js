@@ -22,7 +22,12 @@ const AnnualEvidence=(()=>{
       say(title+'…');out[part]=await fetchRows(token,part);out.counts[part]=out[part].length;
     }
     for(const [k,n] of Object.entries(out.counts))if(out[k].length!==Number(n))throw Error('changed');
-    out.version=2;
+    say('Metas semanales…');
+    const weekly=await db('eslt_weekly_goals',{p_token:token,p_action:'backup',p_data:{}});
+    if(!weekly.ok || ss.get('eslt_teacher')!==token)throw Error(weekly.error||'session');
+    out.weekly=weekly.rows;
+    out.counts.weekly=weekly.rows.length;
+    out.version=3;
     out.about='Respaldo de datos académicos. Excluye claves y RUT de acceso. Los resúmenes recientes se calculan desde answers. archive contiene los años ya depurados.';
   }
   function open(){

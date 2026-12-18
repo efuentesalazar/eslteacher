@@ -1,0 +1,12 @@
+.wg-form,.wg-item{border:1px solid var(--line,#445);border-radius:16px;padding:14px;margin:12px 0;background:#101830}
+.wg-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.wg-item>div{flex:1 1 440px;min-width:0}
+.wg-form h3{margin-top:0}
+.wg-result{margin:10px 0}
+.wg-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:12px;font-size:14px;margin:8px 0}
+.rf .wg-bars progress{width:100%;display:block;accent-color:#61dfbc;height:14px;margin:5px 0}
+.rf .wg-bars>div:first-child progress{accent-color:#8abbff}
+.rf [data-w] input,.rf [data-w] select{min-width:0;width:100%;background:#111830;color:#fff;border:1px solid #6882aa;padding:10px;border-radius:10px;font:inherit}
+.rf button[data-w]:disabled{opacity:.52;cursor:default}
+#weekly{margin:16px 0}
+@media print{#weekly .btn,#weekly .rf-row{display:none}}
