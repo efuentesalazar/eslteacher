@@ -380,45 +380,50 @@ showNow(Math.max(0, ids.indexOf(location.hash.slice(1))));
    ===================================================================== */
 let currentCourse = COURSES.find(c => c.games.length)?.id || COURSES[0].id;
 function gameRow(c, g, showCourse){
-  const href = encodeURI(c.folder + "/" + g.file);
+  const href = StudyGuide.link(c,g);
+  const meta=StudyGuide.info(g);
   const shot = g.shot ? `assets/games/${g.shot}.webp` : "";
   return `<a class="game ${shot ? "has-shot" : ""}" href="${href}" data-shot="${shot}" data-title="${esc(g.title)}">
       ${shot ? `<span class="thumb"><img src="${shot}" alt="${esc(g.title)}" loading="lazy" decoding="async"><span class="ic" aria-hidden="true">${g.icon}</span></span>`
              : `<span class="ic" aria-hidden="true">${g.icon}</span>`}
       <span><h4>${esc(g.title)} ${g.isNew ? `<span class="tag">New</span>` : ""}</h4>
-        <p>${esc(g.desc)}</p>
+        <span class="sg-topic">${esc(meta.topic)}</span><span class="sg-skill">${meta.skills.map(k=>StudyGuide.labels[k]).join(" · ")}</span><p>${esc(g.desc)}</p>
         <span class="cap">${showCourse ? esc(c.num + " " + c.level) + " · " : ""}${g.unit ? esc(g.unit) : ""}</span></span>
       <span class="btn play">▶ Play</span>
     </a>`;
 }
-const soonRow = `<div class="game soon" aria-hidden="true"><span class="ic">🔒</span>
-    <span><h4>Coming soon</h4><p>Un nuevo juego viene en camino · A new game is on its way!</p></span></div>`;
+const params=new URLSearchParams(location.search);
+const homeCourse=()=>COURSES.find(c=>c.id===store.get("session",null)?.course)?.id||"all";
+currentCourse=COURSES.some(c=>c.id===params.get("course"))||params.get("course")==="all"?params.get("course"):homeCourse();
+const filterSkill=$("guide-skill");
+for(const [key,label] of Object.entries(StudyGuide.labels))filterSkill.add(new Option(label,key));
+if(Object.hasOwn(StudyGuide.labels,params.get("skill")))filterSkill.value=params.get("skill");
 function renderCourses(){
-  $("courses").innerHTML = COURSES.map(c => {
-    const n = c.games.length;
-    return `<button class="chip ${c.id === currentCourse ? "on" : ""}" data-id="${c.id}" type="button">${c.icon} ${esc(c.num)} ${esc(c.level)} <small>${n ? n : "soon"}</small></button>`;
-  }).join("");
-  $("courses").querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
-    currentCourse = b.dataset.id; $("q").value = ""; renderCourses(); renderGames();
-  }));
+  $("courses").innerHTML=[{id:"all",num:"Todos",level:"",icon:"",games:COURSES.flatMap(c=>c.games)},...COURSES].map(c=>
+    '<button class="chip '+(c.id===currentCourse?'on':'')+'" aria-pressed="'+(c.id===currentCourse)+'" data-id="'+c.id+'" type="button">'+c.icon+' '+esc(c.num+' '+c.level)+' <small>'+c.games.length+'</small></button>').join("");
 }
-// Si el alumno ingresó con su RUT, se abren los juegos de su curso
-{ const pc = (store.get("session", null) || {}).course; if (pc && COURSES.some(c => c.id === pc && c.games.length)) currentCourse = pc; }
+$("courses").onclick=e=>{
+  const b=e.target.closest("button");
+  if(!b)return;
+  currentCourse=b.dataset.id;
+  renderCourses();renderGames();$("courses").querySelector(".on").focus({preventScroll:true});
+};
 function renderGames(){
-  const q = norm($("q").value.trim());
-  if (q){
-    const hits = [];
-    COURSES.forEach(c => c.games.forEach(g => { if (norm(g.title + " " + g.desc + " " + (g.unit||"") + " " + c.num + " " + c.level).includes(q)) hits.push([c,g]); }));
-    $("games").innerHTML = hits.length ? hits.map(([c,g]) => gameRow(c,g,true)).join("")
-      : `<div class="empty">🤔 No games found · No encontramos juegos con ese nombre.</div>`;
-    return;
-  }
-  const c = COURSES.find(x => x.id === currentCourse);
-  $("games").innerHTML = c.games.length ? c.games.map(g => gameRow(c,g,false)).join("") + soonRow
-    : `<div class="empty">🚧 New games coming soon · ¡Pronto habrá juegos nuevos!</div>`;
+  const q=$("q").value,skill=filterSkill.value;
+  const hits=[];
+  for(const c of COURSES)if(currentCourse==="all"||currentCourse===c.id)
+    for(const g of c.games)if(StudyGuide.matches(c,g,skill,q))hits.push([c,g]);
+  $("guide-count").textContent=hits.length+(hits.length===1?" resultado":" resultados");
+  $("games").innerHTML=hits.map(([c,g])=>gameRow(c,g,currentCourse==="all")).join("")||
+    '<div class="empty">Sin coincidencias. Prueba otro tema o habilidad. '+(currentCourse!=="all"?'<button type="button" class="btn ghost" id="guide-wide">Buscar en todos los cursos</button>':'')+'</div>';
+  if($("guide-wide"))$("guide-wide").onclick=()=>{currentCourse="all";renderCourses();renderGames();};
 }
-$("q").addEventListener("input", renderGames);
-
+function resetGuide(course="all"){
+  currentCourse=course;filterSkill.value="";$("q").value="";renderCourses();renderGames();
+}
+$("guide-clear").onclick=()=>{resetGuide();$("q").focus();};
+filterSkill.onchange=renderGames;
+$("q").addEventListener("input",renderGames);
 /* Al presionar un juego: su captura crece hasta llenar la pantalla y luego se abre el juego */
 $("games").addEventListener("click", e => {
   const a = e.target.closest("a.game");

@@ -54,7 +54,7 @@ $("login").addEventListener("submit", async e => {
       $("l-rut").value = ""; $("l-pin").value = ""; msg.textContent = "";
       sfx("correct"); confetti(80);
       toast(`👋 ¡Hola, ${r.first_name}! Tu progreso se guardará en la nube.`);
-      if (COURSES.some(c => c.id === r.course && c.games.length)){ currentCourse = r.course; $("q").value = ""; renderCourses(); renderGames(); }
+      if (COURSES.some(c => c.id === r.course && c.games.length)){ resetGuide(r.course); }
       renderLogin(); renderMe();
       pullProgress();
     } else {
@@ -77,7 +77,7 @@ $("logout").addEventListener("click", async () => {
     b.disabled = false; b.textContent = "Salir"; return;
   }
   db("eslt_logout", { p_token: s.token }).catch(() => {});
-  resetLocalProgress(); store.set("session", null); store.set("owner", null); store.set("rev", 0);
+  resetLocalProgress(); store.set("session", null); resetGuide(); store.set("owner", null); store.set("rev", 0);
   location.reload();
 });
 

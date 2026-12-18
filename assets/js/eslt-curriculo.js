@@ -211,5 +211,5 @@
       Esto muestra la evidencia que entregan los juegos y ejercicios del sitio, que cubren solo una parte de cada objetivo; la expresión oral y escrita se evalúan en clases.</p>`;
   }
 
-  window.ESLT_CURR = { LEVELS, HABILIDADES, ESTADOS, MIN, levelOf, perfil, estado, rowsFromGames, habHTML, oaHTML, perfilHTML };
+  window.ESLT_CURR = { skillOf:(game,key)=>TIPO_HAB[TIPOS[game]?.[key]], LEVELS, HABILIDADES, ESTADOS, MIN, levelOf, perfil, estado, rowsFromGames, habHTML, oaHTML, perfilHTML };
 })();

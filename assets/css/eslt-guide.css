@@ -1,0 +1,19 @@
+.sg-tools,.sg-options,.sg-jumps{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+.sg-tools select,.sg-play,.sg-jumps a{font:inherit;border:1px solid #ffffff45;border-radius:14px;padding:11px 15px;color:#f5fbff;background:#182846}
+.sg-tools select{max-width:100%}
+.sg-tools output{margin-right:auto;font-size:14px}
+#worlds .search input{min-width:0}
+#worlds .sg-topic{display:block;margin:7px 0;font-size:14px;line-height:1.45;color:#a4eaff}
+#worlds .game .sg-skill{display:block;font-size:12px;color:#def4ff;line-height:1.6}
+.sg-jumps a,.sg-play,.sg-bar{text-decoration:none}
+.sg-jumps a{font-size:14px}
+.sg-play{flex:1 1 220px;align-self:stretch;display:grid;gap:5px;background:linear-gradient(120deg,#243856,#19223b)}
+.sg-play b,.sg-more{color:#91e4ff}
+.sg-play span,.sg-bar span{font-size:14px}
+.sg-more{display:inline-block;margin:6px 0 16px}
+.sg-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;color:inherit;padding:9px 0}
+.sg-bar i{width:100%;background:#ffffff1a;border-radius:8px;overflow:hidden}
+.sg-bar i b{display:block;height:10px;background:linear-gradient(90deg,#6599ff,#5ee8d1);border-radius:8px}
+.sg-bar:hover strong,.sg-jumps a:hover,.sg-play:hover b{text-decoration:underline}
+@media(max-width:540px){#worlds .chip{padding:6px 9px;font-size:12px}#worlds .chips{gap:5px}.sg-tools select{width:100%}.sg-jumps a{padding:9px}}
+@media print{.sg-bar i b{background:#333;print-color-adjust:exact}.sg-play,.sg-more{display:none}}

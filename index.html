@@ -27,6 +27,7 @@
 <link rel="preload" as="image" href="assets/mundos/m/isles.webp" media="(max-width: 760px)" fetchpriority="high">
 <link rel="stylesheet" href="assets/css/portada.css">
 <style>#qz-next:disabled{opacity:.55;cursor:default}</style>
+<link rel="stylesheet" href="assets/css/eslt-guide.css">
 </head>
 <body>
 
@@ -183,6 +184,7 @@
     <div class="row reveal d2">
       <button class="btn hint hidden" id="hero-login" type="button">🔑 Entrar con tu RUT · Log in</button>
       <a class="btn ghost" href="profe.html" id="teacher-access">Acceso docente</a>
+      <a class="btn hint hidden" id="my-progress" href="mi-avance.html">Mi avance</a>
       <a id="practice-link" class="btn hint hidden" href="mi-avance.html#refuerzos">Mis refuerzos</a>
       <a class="btn play" href="#worlds">▶ Explore games</a>
       <a class="btn talk" href="#speak">🎙 Practice speaking</a>
@@ -197,8 +199,14 @@
     <p class="cap reveal">Choose your level · Elige tu curso</p>
     <h2 class="title"><span>Choose</span><span>your game</span></h2>
     <div class="panel reveal d1">
-      <label class="search"><span class="cap">⌕</span><input id="q" type="search" placeholder="Search a game · Busca un juego" autocomplete="off"></label>
+      <label class="search"><span class="cap">⌕</span><input id="q" type="search" aria-label="Buscar por juego, habilidad o contenido" placeholder="Ej. pasado simple, clima, reading" autocomplete="off"></label>
       <div class="chips" id="courses"></div>
+      <div class="sg-tools">
+        <select id="guide-skill" aria-label="Habilidad"><option value="">Todas las habilidades</option></select>
+        <output id="guide-count" aria-live="polite"></output>
+        <button class="btn ghost sm" type="button" id="guide-clear">Limpiar filtros</button>
+        <a class="btn ghost sm hidden" id="guide-progress" href="mi-avance.html#plan">Mi práctica sugerida →</a>
+      </div>
       <div class="games" id="games"></div>
     </div>
   </section>
@@ -392,6 +400,9 @@
 
 <script src="palabras.js"></script>
 <script src="ejercicios.js"></script>
+<script src="assets/js/eslt-games.js"></script>
+<script src="assets/js/eslt-curriculo.js"></script>
+<script src="assets/js/eslt-guide.js"></script>
 <script src="assets/js/portada/datos.js"></script>
 <script src="assets/js/portada/juego.js"></script>
 <script src="assets/js/portada/mundos.js"></script>
@@ -404,7 +415,7 @@
   const link=document.getElementById("practice-link");
   async function pending(){
     const token=getSession()?.token;
-    link.classList.toggle("hidden",!token);link.textContent="Mis refuerzos";
+    for(const el of [link,$("my-progress"),$("guide-progress")])el.classList.toggle("hidden",!token);link.textContent="Mis refuerzos";
     if(!token)return;
     try {
       const r=await db("eslt_my_practice",{p_token:token,p_action:"pending",p_data:{}});
