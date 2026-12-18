@@ -117,13 +117,16 @@ const WeeklyGoals=(()=>{
     }
     function dashboard(r){
       const past=r.week<r.current;
+      let skill='',expanded=false;
       const sections=[...new Set(r.rows.map(x=>x.section))];
       if(!sections.includes(section))section='';
       const states=['Sin meta','Sin iniciar','En curso','Por reforzar','Lograda'];
       get('body').innerHTML=`<div class="rf-fields">
         <label>Curso<select data-w="course"><option value="">Todos los cursos</option>${options(sections.map(x=>[x,x]))}</select></label>
         <label>Estado<select data-w="filter"><option value="">Todos los estados</option>${past?'':'<option value="suggested">Con propuesta</option>'}${options(states.map(x=>[x,x]))}</select></label>
+        <label>Habilidad de la meta<select data-w="skill"><option value="">Cualquier habilidad</option>${options(Object.entries({...labels,ALL:'Meta general'}))}</select></label>
         <label>Alumno<input type="search" data-w="search" placeholder="Buscar por nombre"></label></div>
+        <div data-w="summary"></div>
         <div data-w="ideas" class="wg-ideas" role="status"></div>
         <p data-w="counts" aria-live="polite"></p><div data-w="editor"></div><div data-w="list"></div>`;
       const plain=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -164,13 +167,108 @@ const WeeklyGoals=(()=>{
           get('retryIdeas').onclick=()=>suggest(true);
         }
       }
+      const summary=get('summary');
+      const inCourse=x=>!section||x.section===section;
+      const matchesSkill=x=>!skill||x.goal?.skill===skill;
+      const tally=rows=>{
+        const counts=Object.fromEntries(states.map(s=>[s,0]));
+        for(const x of rows)counts[measure(x).status]++;
+        const assigned=rows.length-counts['Sin meta'],done=counts.Lograda;
+        const percent=assigned?Math.round(100*done/assigned):null;
+        return {counts,assigned,done,percent};
+      };
+      const fraction=t=>t.assigned?t.done+'/'+t.assigned+' · '+t.percent+' %':'Sin metas';
+      let previous=null,loadingPrevious=false;
+      const before=shift(r.week,-7);
+      function compare(){
+        const region=get('compare');
+        if(!region||before<r.cutoff||r.week>r.current)return;
+        if(loadingPrevious){region.textContent='Consultando semana anterior…';return;}
+        if(!previous){
+          region.innerHTML=button('compareLoad','Comparar con semana anterior');
+          get('compareLoad').onclick=async()=>{
+            loadingPrevious=true;
+            compare();
+            try{
+              const res=await db('eslt_weekly_goals',{p_token:token,p_action:'list',p_data:{week:before}});
+              if(!active()||!summary.isConnected)return;
+              if(res.error==='session'){close();expired();return;}
+              if(!res.ok||res.week!==before||!Array.isArray(res.rows))throw Error();
+              previous=res.rows;
+              loadingPrevious=false;
+              compare();
+            }catch{
+              loadingPrevious=false;
+              if(!active()||!summary.isConnected)return;
+              compare();
+              get('compare').prepend('No se pudo cargar la comparación. ');
+            }
+          };
+          return;
+        }
+        const bar=(week,rows)=>{
+          const t=tally(rows.filter(inCourse).filter(matchesSkill));
+          return '<div class="wg-period"><span>'+range(week)+'</span><b>'+fraction(t)+'</b>'+
+            (t.assigned?'<i><span style="width:'+t.percent+'%"></span></i>':'')+'</div>';
+        };
+        region.innerHTML='<h3>Metas logradas por semana</h3>'+bar(before,previous)+bar(r.week,r.rows)+
+          '<p>'+(r.week===r.current?'La semana actual todavía está en curso. ':'')+
+          'Cada semana incluye sus propias metas asignadas. Pueden cambiar los alumnos y los objetivos.</p>';
+      }
+      function overview(group){
+        const selected=group.filter(matchesSkill),t=tally(selected);
+        const all=tally(group);
+        const title=r.week>r.current?'Planificación semanal':past?'Cierre semanal':'Avance semanal';
+        const subset=skill?' · '+labels[skill]:'';
+        const statusButtons=states.map((name,i)=>{
+          const n=t.counts[name];
+          return '<button type="button" data-state="'+i+'" aria-pressed="'+(filter===name)+'" '+
+            (!n&&filter!==name?'disabled':'')+'><b>'+n+'</b>'+name+'</button>';
+        }).join('');
+        const skills=Object.entries(labels).map(([key,label])=>{
+          const part=tally(group.filter(x=>x.goal?.skill===key));
+          if(!part.assigned)return '';
+          return '<button type="button" data-skill="'+key+'" aria-pressed="'+(skill===key)+'">'+
+            '<span>'+(key==='ALL'?'Meta general':label)+'</span><b>'+fraction(part)+'</b>'+
+            '<i><span style="width:'+part.percent+'%"></span></i></button>';
+        }).join('');
+        summary.innerHTML='<div class="wg-overview"><div class="wg-head"><h3>'+title+' · '+esc(section||'Todos los cursos')+'</h3>'+
+          '<span>'+all.assigned+' de '+group.length+' con meta</span></div>'+
+          (r.week>r.current?'<p>Las metas de la próxima semana aún no han comenzado.</p>':
+            '<p>Metas logradas'+subset+' · <strong>'+fraction(t)+'</strong></p>')+
+          '<div class="wg-states">'+statusButtons+'</div>'+
+          (skills&&r.week<=r.current?'<details '+(expanded?'open':'')+'><summary>Logradas por habilidad</summary><div class="wg-skills">'+skills+'</div></details>':'')+
+          '<div data-w="compare" aria-live="polite"></div>'+
+          '<small>El resumen refleja el curso y la habilidad. El estado y el nombre filtran solo la lista.</small></div>';
+        const details=summary.querySelector('details');
+        if(details)details.ontoggle=()=>{if(details.isConnected)expanded=details.open;};
+        compare();
+      }
+      summary.onclick=e=>{
+        const b=e.target.closest('[data-state],[data-skill]');
+        if(!b)return;
+        const isSkill=b.hasAttribute('data-skill');
+        expanded=!!summary.querySelector('details[open]');
+        if(isSkill){
+          get('skill').value=skill===b.dataset.skill?'':b.dataset.skill;
+          get('filter').value='';
+        }else{
+          const value=states[Number(b.dataset.state)];
+          get('filter').value=filter===value?'':value;
+        }
+        get('search').value='';
+        draw();
+        const key=isSkill?'data-skill':'data-state';
+        summary.querySelector('['+key+'="'+b.getAttribute(key)+'"]')?.focus({preventScroll:true});
+      };
       function draw(preserve=false){
         section=get('course').value;filter=get('filter').value;search=get('search').value;
         if(preserve!==true)get('editor').replaceChildren();
-        const group=r.rows.filter(x=>!section||x.section===section);
-        const rows=group.filter(x=>(filter==='suggested'?ideas.get(x.sid)?.skill:!filter||measure(x).status===filter)&&plain(x.name).includes(plain(search.trim())));
-        const goals=group.filter(x=>x.goal);
-        get('counts').textContent=group.length+' alumnos · '+goals.length+' con meta · '+goals.filter(x=>measure(x).pass).length+' logradas · '+rows.length+' visibles';
+        skill=get('skill').value;
+        const group=r.rows.filter(inCourse);
+        overview(group);
+        const rows=group.filter(matchesSkill).filter(x=>(filter==='suggested'?ideas.get(x.sid)?.skill:!filter||measure(x).status===filter)&&plain(x.name).includes(plain(search.trim())));
+        get('counts').textContent=rows.length+' de '+group.length+' alumnos visibles';
         get('list').innerHTML=rows.map((x,i)=>`<div class="wg-item"><div><b>${esc(x.name)} · ${esc(x.section)}</b>${ideas.has(x.sid)?draftCard(ideas.get(x.sid)):progress(x,past)}</div>
           <div class="wg-actions">${ideas.get(x.sid)?.skill?button('review'+i,'Revisar propuesta'):''}
           ${!past&&x.active?button('edit'+i,x.goal?'Editar':'Asignar'):''}</div></div>`).join('')||'<p>Sin alumnos para estos filtros.</p>';
@@ -207,8 +305,16 @@ const WeeklyGoals=(()=>{
         panel.scrollIntoView({block:'nearest'});form.elements.skill.focus();
       }
       get('course').value=section;get('filter').value=filter;get('search').value=search;
-      get('course').onchange=suggest;
-      get('filter').onchange=get('search').oninput=()=>draw();
+      get('course').onchange=()=>{get('skill').value='';suggest();};
+      get('skill').onchange=()=>{
+        if(['Sin meta','suggested'].includes(filter))get('filter').value='';
+        draw();
+      };
+      get('filter').onchange=()=>{
+        if(['Sin meta','suggested'].includes(get('filter').value))get('skill').value='';
+        draw();
+      };
+      get('search').oninput=()=>draw();
       suggest();
     }
     load();

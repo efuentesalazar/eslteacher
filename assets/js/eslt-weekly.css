@@ -17,3 +17,26 @@
 .wg-actions{display:flex;flex-wrap:wrap;gap:8px}
 .wg-actions [data-w^=review]{background:#9de6ff;color:#0b2032}
 .wg-form [data-w=preview]{color:#a0efcf}
+
+.wg-overview{margin:12px 0;padding:16px;border-radius:15px;background:#101a31;border:1px solid #384c68}
+.wg-head,.wg-states,.wg-skills,.wg-period,.wg-skills button{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rf .wg-head h3{margin:0;font-size:18px}
+.wg-head span,.wg-period{font-size:14px;color:#c4d4ea}
+.wg-states{align-items:stretch;margin:12px 0}
+.wg-states button,.wg-skills button{font:inherit;color:#eef6ff;background:#1a2944;border:1px solid #465b7a;border-radius:12px;padding:10px;cursor:pointer}
+.wg-states button{flex:1 1 105px;font-size:13px;text-align:left;border-top:3px solid var(--tone,#95a7c3)}
+.wg-states b{display:block;font-size:22px;color:var(--tone,#c8d6ea)}
+.wg-states [data-state="1"]{--tone:#d7bcff}
+.wg-states [data-state="2"]{--tone:#83ccff}
+.wg-states [data-state="3"]{--tone:#ffbe83}
+.wg-states [data-state="4"]{--tone:#68ebba}
+.wg-overview button[aria-pressed=true],.wg-overview button:not(:disabled):hover{border-color:#aff1ff;background:#254769}
+.wg-overview summary{color:#a8e5ff;padding:9px 0;cursor:pointer}
+.wg-skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr))}
+.wg-skills button{font-size:14px;text-align:left}
+.wg-period{margin:12px 0}
+.wg-skills i,.wg-period i{width:100%;border-radius:8px;background:#364b68;overflow:hidden}
+.wg-skills i span,.wg-period i span{display:block;background:#65ddbc;height:8px}
+.wg-period:first-of-type i span{background:#99bfff}
+.wg-overview [data-w=compare]:not(:empty){margin:12px 0}
+.wg-overview [data-w=compare] button{max-width:100%;white-space:normal;height:auto}
