@@ -51,10 +51,18 @@ select option{background:var(--card)}
 .sk.few{opacity:.6}
 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 16px;font-size:14px}
 .kv b{display:block;color:var(--mut);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.days{display:flex;align-items:flex-end;gap:6px;height:150px;overflow-x:auto;padding-top:6px}
-.days .d{flex:1 0 34px;max-width:52px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:11px;color:var(--mut)}
-.days .d i{width:100%;background:var(--accent);border-radius:4px 4px 0 0;min-height:3px}
-.days .d b{color:#fff;font-size:11px}
+#activity .row{justify-content:space-between;align-items:center}
+#activity button:disabled{opacity:.45;cursor:default}
+#activity-list{padding:0;list-style:none;margin:15px 0}
+#activity-list li{padding:10px 0;border-bottom:1px solid var(--line)}
+#activity-list li>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.activity-key,#activity-range,#activity-list span,#activity-list small{font-size:14px;color:var(--mut)}
+.activity-track{background:#ffffff0d;border-radius:8px;overflow:hidden;margin:6px 0}
+.activity-track i,.activity-track b{display:block;height:12px;background:#7789d0}
+.activity-track b{background:#4ae6b1}
+@media(max-width:520px){#activity-range{order:-1;width:100%}#activity .btn{padding:10px;font-size:13px}}
+@media print{.activity-track *{print-color-adjust:exact}#activity-list li{break-inside:avoid}}
+
 .miss{padding:12px 0;border-top:1px solid var(--line);font-size:14px}
 .miss:first-of-type{border-top:0}
 .miss .q{margin:2px 0 6px}
@@ -69,9 +77,9 @@ select option{background:var(--card)}
   body{background:#fff!important;color:#000;--card:#fff;--txt:#000;--mut:#444;--line:#bbb;--accent:#0a58ca}
   .noprint{display:none!important}
   .card,.box,.game,.miss{break-inside:avoid}
-  .card b{color:#000}.days .d b{color:#000}
+  .card b{color:#000}
   .miss .bad{color:#a00}.miss .good{color:#060}
-  .lv0,.lv1,.lv2,.sk .bar,.sk .bar i,.days .d i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .lv0,.lv1,.lv2,.sk .bar,.sk .bar i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 <link rel="stylesheet" href="assets/js/eslt-practice.css">
@@ -138,15 +146,66 @@ async function load(){
   }
 }
 
+// Agrupar fechas escolares sin convertirlas a la zona horaria del dispositivo.
+function mountActivity(daily){
+  const root=$("activity");
+  if(!root)return;
+  const parse=key=>new Date(key.slice(0,10)+"T00:00:00Z");
+  const format=(date,options)=>date.toLocaleDateString("es-CL",{timeZone:"UTC",...options});
+  const short=d=>format(d,{day:"numeric",month:"short"});
+  const offset=(date,n)=>new Date(+date+n*86400000);
+  const size=7;
+  let groups=[],end=0;
+  function groupBy(unit){
+    const byKey=new Map();
+    for(const row of daily){
+      const date=parse(row.day);
+      const first=unit==="month"?new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1)):
+        unit==="week"?offset(date,-((date.getUTCDay()+6)%7)):date;
+      const key=+first;
+      if(!byKey.has(key)){
+        const label=unit==="month"?format(first,{month:"long",year:"numeric"}):
+          unit==="week"?short(first)+" – "+short(offset(first,6)):short(first);
+        byKey.set(key,{key,label,total:0,ok:0,count:0});
+      }
+      const g=byKey.get(key);
+      g.total+=Number(row.total);g.ok+=Number(row.ok);g.count++;
+    }
+    groups=[...byKey.values()].sort((a,b)=>a.key-b.key);
+    end=groups.length;
+    renderActivity();
+  }
+  function renderActivity(){
+    const start=Math.max(0,end-size);
+    const page=groups.slice(start,end);
+    const max=Math.max(1,...groups.map(g=>g.total));
+    $("activity-range").textContent=(start+1)+"–"+end+" de "+groups.length+" con actividad";
+    $("activity-prev").disabled=start<=0;
+    $("activity-next").disabled=end===groups.length;
+    $("activity-list").innerHTML=page.map(g=>{
+      const rate=pct(g.ok,g.total);
+      const daysText=$("activity-unit").value==="day"?"":" · "+g.count+(g.count===1?" día activo":" días activos");
+      return '<li><div><strong>'+esc(g.label)+'</strong><span>'+g.total+(g.total===1?' respuesta':' respuestas')+daysText+'</span></div>'+
+        '<div class="activity-track" aria-hidden="true"><i style="width:'+100*g.total/max+'%"><b style="width:'+rate+'%"></b></i></div>'+
+        '<small>'+g.ok+(g.ok===1?' correcta de ':' correctas de ')+g.total+' · '+rate+' %</small></li>';
+    }).join("");
+  }
+  $("activity-prev").onclick=()=>{end-=size;renderActivity();};
+  $("activity-next").onclick=()=>{end+=size;renderActivity();};
+  const unit=$("activity-unit");
+  unit.onchange=()=>groupBy(unit.value);
+  unit.value=days===30?"day":days===120?"week":"month";
+  groupBy(unit.value);
+}
 function render(r){
-  const st = r.student || {}, games = r.games || [], daily = (r.daily || []).slice(-30), wrong = r.wrong || [], rep = r.report;
+  const st = r.student || {}, games = r.games || [], daily = r.daily || [], wrong = r.wrong || [], rep = r.report;
   const total = games.reduce((a, g) => a + g.total, 0), mins = Math.round(games.reduce((a, g) => a + (+g.ms || 0), 0) / 60000);
   const skills = games.flatMap(g => Object.entries(g.skills_first || {}).map(([k, v]) => ({ g: g.game, k, ok: v[0], t: v[1], p: pct(v[0], v[1]) })));
   const first = skills.reduce((a, x) => [a[0] + x.ok, a[1] + x.t], [0, 0]);
   const strong = skills.filter(x => x.t >= ESLT_CURR.MIN && x.ok/x.t >= .75).sort((a, b) => b.p - a.p).slice(0, 5);
   const weak = skills.filter(x => x.t >= ESLT_CURR.MIN && x.ok/x.t < .50).sort((a, b) => a.p - b.p).slice(0, 5);
   const chip = x => `<span class="chip ${lv(x.p)}">${esc(sname(x.g, x.k))} · ${esc(gshort(x.g))} ${x.p}%</span>`;
-  const maxDay = Math.max(1, ...daily.map(d => d.total));
+
   $("app").innerHTML = `
     <header id="content">
       <div><span class="cap">Mi avance · My progress · ${r.year}</span><h1>${esc(st.name || "")}</h1><span class="cap">${esc(st.section || "")}</span></div>
@@ -158,7 +217,7 @@ function render(r){
       </div>
     </header>
 
-    <div class="sg-jumps noprint"><a href="#refuerzos">Mis refuerzos</a><a href="#plan">Qué practicar</a>${total?'<a href="#games-report">Por juego</a>':''}<a href="./#worlds">Buscar juegos</a></div>
+    <div class="sg-jumps noprint"><a href="#refuerzos">Mis refuerzos</a><a href="#plan">Qué practicar</a>${total?'<a href="#games-report">Por juego</a>':''}${daily.length?'<a href="#activity">Mi práctica</a>':''}<a href="./#worlds">Buscar juegos</a></div>
     <section class="rf" id="refuerzos" aria-label="Mis refuerzos">Cargando refuerzos…</section>
     <div class="cards">
       <div class="card"><b>${total}</b><span>Preguntas respondidas</span></div>
@@ -195,15 +254,23 @@ function render(r){
         <div><b>Medallas</b>${rep.badges ?? "—"}</div><div><b>Pronunciación (promedio)</b>${rep.pron_avg || "—"}</div>
         <div><b>Sonidos para practicar</b>${esc(rep.sound_issues || "—")}</div><div><b>Palabras difíciles</b>${esc(rep.hard_words || "—")}</div></div></div>` : ""}
 
-    ${daily.length ? `<div class="box"><h2>Días de práctica</h2><p class="sub">Últimos 30 días con actividad del período. Incluye todos los intentos.</p>
-      <div class="days">${daily.map(d => `<div class="d" title="${d.total} respuestas · ${pct(d.ok, d.total)}% correctas"><b>${d.total}</b><i style="height:${Math.max(4, Math.round(d.total / maxDay * 100))}%"></i><span>${d.day.slice(8, 10)}/${d.day.slice(5, 7)}</span><span>${pct(d.ok, d.total)}%</span></div>`).join("")}</div></div>` : ""}
-
+    ${daily.length ? `<section class="box" id="activity" aria-labelledby="activity-title">
+      <div class="row"><h2 id="activity-title">Mi práctica</h2>
+        <select id="activity-unit" aria-label="Agrupar la práctica por"><option value="day">Día</option><option value="week">Semana</option><option value="month">Mes</option></select></div>
+      <p class="sub">Incluye todos los intentos del período elegido. Las semanas comienzan el lunes. Solo aparecen fechas con actividad.</p>
+      <p class="activity-key">La barra completa muestra las respuestas. La parte verde indica las correctas.</p>
+      <ol id="activity-list"></ol>
+      <div class="row"><button type="button" class="btn noprint" id="activity-prev">← Anteriores</button>
+        <span id="activity-range" aria-live="polite"></span>
+        <button type="button" class="btn noprint" id="activity-next">Siguientes →</button></div>
+    </section>` : ""}
     ${wrong.length ? `<div class="box"><h2>Para repasar</h2><p class="sub">Tus últimas respuestas incorrectas. Mira la respuesta correcta y piensa por qué: equivocarse es parte de aprender.</p>
       ${wrong.map(w => `<div class="miss"><span class="tag">${esc(gshort(w.game))} · ${esc(sname(w.game, w.skill))}</span>
         <p class="q">${esc(w.question || "")}</p>
         <div class="a"><span class="bad">✘ Respondiste: ${esc(w.chosen || "—")}</span><span class="good">✔ Correcta: ${esc(w.right_answer || "")}</span></div></div>`).join("")}</div>` : ""}
 
     <p class="note">Solo se guardan las respuestas dadas con la sesión iniciada. Estos resultados los ven el alumno y su profesor. <a href="privacidad.html">Privacidad</a></p>`;
+  mountActivity(daily);
   $("days").value = String(days);
   $("days").addEventListener("input", e => { days = +e.target.value; load(); });
   $("out").addEventListener("click", async () => {
