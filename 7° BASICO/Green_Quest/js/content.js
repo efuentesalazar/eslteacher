@@ -407,4 +407,4 @@ export const SIDE = [
 },
 ];
 
-export const SKILLS = {E:'Reading — explicit', I:'Reading — implicit', A:'Modals — advice (should / could)', R:'Modals — rules (must / have to)', Z:'Zero conditional', V:'Green vocabulary'};
+export const SKILLS = {E:'Reading — explicit', I:'Reading — implicit', A:'Modals — advice (should / could)', R:'Modals — rules (must / have to)', Z:'Zero conditional', V:'Green vocabulary', L:'Listening · audio only', T:'Radio · with transcript', D:'Conversation · choosing a reply'};

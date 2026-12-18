@@ -67,6 +67,28 @@ input[type=text]{width:100%;padding:10px 12px;border-radius:10px;border:2px soli
 .avatar{flex:0 0 64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:34px;color:#fff;font-family:'Baloo 2';font-weight:800;box-shadow:var(--shadow)}
 .bubble{background:#fff;border-radius:16px;padding:14px 16px;font-size:19px;line-height:1.45;flex:1;border:2px solid #eadbc2}
 .reading{display:grid;grid-template-columns:1.25fr 1fr;gap:20px}
+#mbox,.text{touch-action:pan-y;min-width:0}
+.qcard{min-width:0;overflow-wrap:anywhere}
+.words,.cues{background:#e5f5eb;color:#174f34;padding:10px 14px;border-radius:10px;margin:10px 0 14px}
+.words summary,.cues{font-weight:800}
+.words summary{cursor:pointer}
+.words[open] summary{margin-bottom:6px}
+#mbox:has(.radioQuest){width:min(710px,100%);max-height:92dvh}
+.radioQuest .speaker{align-items:center}
+.radioQuest .small{font-weight:800;letter-spacing:.04em}
+.radioQuest .bubble{margin:14px 0}
+.station{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;background:#d9f1eb;border-radius:14px;margin-bottom:14px}
+.station .btn{padding:8px 14px;font-size:16px}
+#radioState,#scriptText{flex-basis:100%;color:#164c41;line-height:1.5}
+#radioState{font-size:15px;margin-top:4px}
+#scriptText{margin:0;font-size:18px}
+.radioQuest .opt:disabled:not(.ok,.no){background:#f1ece2;color:#675f53}
+.radioQuest button:focus-visible{outline:3px solid #20685a;outline-offset:2px}
+@media(max-width:520px){.station{gap:7px;padding:10px}.station .btn{padding:7px 9px}.radioQuest .avatar{flex-basis:44px;height:44px;font-size:26px}.radioQuest .bubble{font-size:17px}}
+#writing{margin-top:16px}
+#writing input{font-size:18px}
+#writing input:focus{outline:3px solid #1f826b}
+#mbox:has(#writing){width:min(680px,100%);max-height:90dvh}
 .text{background:#fff;border:2px solid #eadbc2;border-radius:14px;padding:14px 18px;font-size:17px;line-height:1.6;max-height:66vh;overflow:auto}
 .text p{margin:0 0 12px}
 .qcard .tag{display:inline-block;font-size:12px;font-weight:800;padding:3px 10px;border-radius:20px;color:#fff;margin-bottom:8px;letter-spacing:.04em;text-transform:uppercase}

@@ -21,7 +21,7 @@
     "ludo-world-6b": { name: "Ludo World Tour · 6° básico", sections: ["6°A","6°B"],
       skills: { voca: "Lugares y transporte", adj: "Adjetivos", past: "Pasado simple", wh: "Preguntas WH", read: "Lectura" } },
     "green-quest-7b": { name: "Green Quest · 7° básico", sections: ["7°A","7°B"],
-      skills: { E: "Lectura explícita", I: "Lectura inferencial", A: "Modales: consejo (should/could)", R: "Modales: reglas (must/have to)", Z: "Zero conditional", V: "Vocabulario verde" } },
+      skills: { E: "Lectura explícita", I: "Lectura inferencial", A: "Modales: consejo (should/could)", R: "Modales: reglas (must/have to)", Z: "Zero conditional", V: "Vocabulario verde", L: "Comprensión auditiva", T: "Radio con transcripción", D: "Conversación" } },
     "mission-2050-8b": { name: "Mission 2050 · 8° básico", sections: ["8°A","8°B"],
       skills: { READ: "Lectura explícita", INF: "Lectura inferencial", VOC: "Vocabulario en contexto", WILL: "Futuro will", COND: "Primer condicional" } },
     "wordbound": { name: "Wordbound · 8° básico", sections: ["8°A","8°B"],
