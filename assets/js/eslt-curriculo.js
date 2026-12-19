@@ -92,9 +92,15 @@
   };
   // tipo de evidencia → habilidad general
   const TIPO_HAB = { READ_GENERAL: "READ", LISTEN: "LISTEN", DICT: "LISTEN", INSTR: "READ", READ_EXP: "READ", READ_INF: "READ", READ_REF: "READ",
+    RK_READ: "READ", RK_GRAM: "GRAM", RK_VOC: "VOCAB",
     VOCAB: "VOCAB", GRAM: "GRAM", WRITE: "WRITE", PRON: "SPEAK", CONV: "SPEAK" };
   const WORLDS = { L: "READ_EXP", I: "READ_INF", R: "READ_REF", C: "VOCAB" };
   const TIPOS = {
+    // Las alternativas de léxico y gramática aportan evidencia receptiva, no de redacción.
+    "realms-7b": {READ:"RK_READ",GRAM:"RK_GRAM",VOC:"RK_VOC"},
+    "realms-8b": {READ:"RK_READ",GRAM:"RK_GRAM",VOC:"RK_VOC"},
+    "realms-1m": {READ:"RK_READ",GRAM:"RK_GRAM",VOC:"RK_VOC"},
+    "realms-3m": {READ:"RK_READ",GRAM:"RK_GRAM",VOC:"RK_VOC"},
     "terra-lingua-1m": { VOC: "VOCAB", GRAM: "GRAM", READ: "READ_EXP", LIST: "LISTEN", PRON: "PRON", WF: "VOCAB", COOP: "READ_INF" },
     "festival-quest-1m": { E: "READ_EXP", I: "READ_INF", V: "VOCAB", L: "GRAM", Q: "GRAM" },
     "weather-heroes-5b": { V: "VOCAB", A: "LISTEN", R: "READ_EXP", G: "GRAM", O: "WRITE", C: "WRITE" },
@@ -125,6 +131,8 @@
     tercero: { LISTEN: [1], DICT: [1], INSTR: [1], READ_EXP: [1], READ_INF: [1], READ_REF: [1], VOCAB: [3], GRAM: [3], WRITE: [2], PRON: [2], CONV: [4] }
   };
 
+  TIPO_A_OA.media.RK_READ = [9];
+  TIPO_A_OA.tercero.RK_READ = [1];
   const MIN = 5;                         // con menos preguntas no se asigna un nivel de logro
   const estado = (ok, t) => !t ? "none" : t < MIN ? "few" : ok / t >= .75 ? "lv2" : ok / t >= .5 ? "lv1" : "lv0";
   const ESTADOS = { lv2: "Logrado", lv1: "En proceso", lv0: "Por lograr", few: "Evidencia insuficiente", none: "Sin evidencia en los juegos" };

@@ -16,7 +16,7 @@ const COURSES = [
     games:[
       { title:"Runeward", desc:"Pixel-art action RPG! Fight monsters, gather wood and stone, craft better gear and build your keep. Open Rune Locks with English, read Lore Stones and defeat six Word Guardians.", icon:"🛡️", unit:"Adventure", file:"../8° BASICO/Runeward/index.html?g=7b", shot:"runeward", isNew:true },
       { title:"Green Quest", desc:"Open-world 3D adventure! Explore Eco Island, help 10 people on the roads and defeat Captain Smog: A2 readings, should / must / have to and the zero conditional. Story mode and online mode.", icon:"🌳", unit:"Unit 4", file:"Green_Quest/index.html", shot:"green-quest", isNew:true },
-      { title:"Realms of Knowledge", desc:"Choose your race, read, fight and evolve in English! (B1)", icon:"🗡️", file:"Realms_of_Knowledge.html", shot:"realms-of-knowledge", isNew:true }
+      { realmsLevel:"7b", title:"Realms of Knowledge", desc:"Choose your race, read, fight and evolve in English! (B1)", icon:"🗡️", file:"Realms_of_Knowledge.html", shot:"realms-of-knowledge", isNew:true }
     ]},
   { id:"8basico", num:"8°", level:"Básico", folder:"8° BASICO", icon:"🌍",
     games:[
@@ -24,7 +24,7 @@ const COURSES = [
       { title:"Wordbound", desc:"3D open-world RPG! Explore five realms, meet elves, dwarves, orcs and friendly skeletons, and complete 40 missions: talk, listen, read and follow directions in English. Equip armour and weapons, fight monsters and bring back the Crown of Words.", icon:"⚔️", unit:"Adventure", file:"Wordbound/index.html", shot:"wordbound", isNew:true },
       { title:"Mission 2050", desc:"Cooperative 3D open world! Create a team with a code, explore Skyport 2050 together and defeat GLITCH: B1 readings, future will, first conditional and vocabulary in context. Team or solo.", icon:"🤖", unit:"Unit 4", file:"Mission_2050/index.html", shot:"mission-2050", isNew:true },
       { title:"Future Worlds", desc:"Explore Neo City, Green Valley and Fossil Valley!", icon:"🚀", file:"Future_Worlds.html", shot:"future-worlds", isNew:true },
-      { title:"Realms of Knowledge", desc:"Choose your race, read, fight and evolve in English!", icon:"🗡️", file:"Realms_of_Knowledge.html", shot:"realms-of-knowledge", isNew:true }
+      { realmsLevel:"8b", title:"Realms of Knowledge", desc:"Choose your race, read, fight and evolve in English!", icon:"🗡️", file:"Realms_of_Knowledge.html", shot:"realms-of-knowledge", isNew:true }
     ]},
   { id:"1medio", num:"1°", level:"Medio", folder:"1° MEDIO", icon:"🎉",
     games:[
@@ -34,7 +34,7 @@ const COURSES = [
       { title:"Festival Worlds", desc:"Discover festivals around the world.", icon:"🎪", unit:"Unit 4", file:"Mundo_Unit4_Festival_Worlds.html", shot:"festival-worlds" },
       { title:"Festival Worlds 2", desc:"More festivals, more challenges!", icon:"🎆", unit:"Unit 4", file:"Festival_Worlds_2.html", shot:"festival-worlds-2", isNew:true },
       { title:"Traditions", desc:"Learn about traditions from different cultures.", icon:"🏮", unit:"Unit 4", file:"Mundo_Unit4_Traditions_1.html", shot:"traditions" },
-      { title:"Realms of Knowledge", desc:"Choose your race, read, fight and evolve in English! (B1)", icon:"🗡️", file:"Realms_of_Knowledge.html", shot:"realms-of-knowledge", isNew:true }
+      { realmsLevel:"1m", title:"Realms of Knowledge", desc:"Choose your race, read, fight and evolve in English! (B1)", icon:"🗡️", file:"Realms_of_Knowledge.html", shot:"realms-of-knowledge", isNew:true }
     ]},
   { id:"3medio", num:"3°", level:"Medio", folder:"3° MEDIO", icon:"💬",
     games:[
@@ -42,7 +42,7 @@ const COURSES = [
       { title:"Hype Horde", desc:"3D survivor! Survive HYPE's army of fake likes in the Atacama clothing desert. Answer Unit 4 vocabulary to level up, collect cube pets and evolve them.", icon:"🐣", unit:"Unit 4", file:"Hype_Horde/index.html", shot:"hype-horde", isNew:true },
       { title:"Trend City", desc:"3D open world! Investigate HYPE, the AI that controls the trends: social media, fast fashion, labour laws and the Atacama clothing mountains. B1 readings, FCE-style vocabulary, language in use and word formation, 12 side missions. Story mode and online mode.", icon:"📰", unit:"Unit 4", file:"Trend_City/index.html", shot:"trend-city", isNew:true },
       { title:"TikTok vs. Vine", desc:"Compare social media apps and share your opinions in English.", icon:"📱", unit:"Unit 4", file:"Mundo_Unit4_TikTok_vs_Vine.html", shot:"tiktok-vs-vine", isNew:true },
-      { title:"Realms of Knowledge", desc:"Choose your race, read, fight and evolve in English! (B1)", icon:"🗡️", file:"Realms_of_Knowledge.html", shot:"realms-of-knowledge", isNew:true }
+      { realmsLevel:"3m", title:"Realms of Knowledge", desc:"Choose your race, read, fight and evolve in English! (B1)", icon:"🗡️", file:"Realms_of_Knowledge.html", shot:"realms-of-knowledge", isNew:true }
     ]},
   { id:"englishweek", num:"English Week", level:"2026", folder:"English Week 2026", icon:"🏆",
     games:[
@@ -64,7 +64,7 @@ const StudyGuide = (() => {
     "lets-travel-city":["travel-city-6b","Viajes y lugares de la ciudad · places"],
     "ludo-world-tour":["ludo-world-6b","Viajes · pasado simple · past simple · preguntas WH"],
     "green-quest":["green-quest-7b","Medio ambiente · modales · condicional cero · zero conditional"],
-    "realms-of-knowledge":[null,"Lectura de aventuras"],
+    "realms-of-knowledge":[null,"Lectura de aventuras · Gramática · Vocabulario"],
     wordbound:["wordbound","Conversación e instrucciones · directions"],
     "mission-2050":["mission-2050-8b","Futuro con will · primer condicional · first conditional"],
     "future-worlds":["future-worlds-8b","Futuro · future"],
@@ -82,9 +82,10 @@ const StudyGuide = (() => {
   const labels = {READ:"Lectura",LISTEN:"Escucha",WRITE:"Escritura",SPEAK:"Expresión oral",GRAM:"Gramática",VOCAB:"Vocabulario"};
   const synonyms = {READ:"reading comprensión lectora",LISTEN:"listening comprensión auditiva audio",WRITE:"writing",SPEAK:"speaking hablar oral",GRAM:"grammar",VOCAB:"vocabulary"};
   function info(g){
-    const [id,topic]=topics[g.shot] || [null,""];
+    const [catalogId,topic]=topics[g.shot] || [null,""];
+    const id=g.realmsLevel?"realms-"+g.realmsLevel:catalogId;
     const codes=window.ESLT_GAMES[id]?.skills || {};
-    const skills=g.shot==="realms-of-knowledge" ? ["READ"] : [...new Set(Object.keys(codes).map(k=>ESLT_CURR.skillOf(id,k)).filter(Boolean))];
+    const skills=[...new Set(Object.keys(codes).map(k=>ESLT_CURR.skillOf(id,k)).filter(Boolean))];
     return {id,topic,skills,codes};
   }
   function matches(c,g,skill,query){
@@ -93,7 +94,7 @@ const StudyGuide = (() => {
     const words=norm([c.num,c.level,g.title,g.desc,g.unit,topic,...Object.values(codes),...skills.map(k=>labels[k]+" "+synonyms[k])].join(" "));
     return norm(query).trim().split(/\s+/).every(term=>words.includes(term));
   }
-  const link=(c,g)=>encodeURI(c.folder+"/"+g.file);
+  const link=(c,g)=>g.realmsLevel?"realms.html?level="+g.realmsLevel:encodeURI(c.folder+"/"+g.file);
   function missing(n){
     const left=ESLT_CURR.MIN-n;
     return left===1?"Falta 1 pregunta distinta":"Faltan "+left+" preguntas distintas";
