@@ -13,7 +13,14 @@ const CHARS = [['Knight', 'Knight'], ['Mage', 'Mage'], ['Ranger', 'Ranger'], ['R
 const KCOL = { E: '#1f8fd6', I: '#7a2d8f', A: '#1fb5a8', R: '#e2408f', Z: '#ff7a1a', V: '#5a8f29', L: '#226a66', T: '#8a5a2b', D: '#61469f' };
 
 // ---------------- save ----------------
-const SAVE_KEY = 'greenquest7b_v1';
+// The old shared save has no verified owner. Leave it untouched.
+const ownerId = student()?.sid;
+const SAVE_KEY = 'greenquest7b_v2:' + (ownerId || 'guest');
+function sameOwner() { return student()?.sid === ownerId; }
+function checkOwner() { if (!sameOwner()) location.reload(); }
+window.addEventListener('storage', checkOwner);
+window.addEventListener('pageshow', checkOwner);
+window.addEventListener('focus', checkOwner);
 function freshSave() { return { name: '', char: 'Ranger', zones: {}, stats: { E: [0, 0], I: [0, 0], A: [0, 0], R: [0, 0], Z: [0, 0] }, side: {}, final: false, intro: false, best: 0 }; }
 let S = freshSave();
 try { const raw = localStorage.getItem(SAVE_KEY); if (raw) S = Object.assign(freshSave(), JSON.parse(raw)); } catch (e) { }
@@ -120,6 +127,7 @@ function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { co
 function prepItem(it) { const order = shuffle(it.o.map((_, i) => i)); return { ...it, opts: order.map(i => it.o[i]), correct: order.indexOf(it.a) }; }
 // it = pregunta preparada (prepItem), j = opción elegida, t0 = momento en que apareció la pregunta
 function record(it, j, ok, activity, t0) {
+  if (!sameOwner()) { checkOwner(); return; }
   const k = it.k; if (!S.stats[k]) S.stats[k] = [0, 0]; S.stats[k][1]++; if (ok) S.stats[k][0]++; save();
   logAnswer(GAME, { activity, item: it, chosen: it.opts[j], right: it.opts[it.correct], ok, ms: performance.now() - t0 });
 }

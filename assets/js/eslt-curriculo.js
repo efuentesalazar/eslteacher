@@ -108,7 +108,7 @@
     "travel-city-6b": { R: "READ_EXP", V: "VOCAB", S: "WRITE", O: "WRITE", P: "LISTEN" },
     "past-quest-6b": { reg: "GRAM", irr: "GRAM", neg: "GRAM", int: "GRAM", adj: "GRAM", mix: "GRAM", read: "READ_EXP" },
     "ludo-world-6b": { voca: "VOCAB", adj: "VOCAB", past: "GRAM", wh: "GRAM", read: "READ_EXP" },
-    "green-quest-7b": { E: "READ_EXP", I: "READ_INF", A: "GRAM", R: "GRAM", Z: "GRAM", V: "VOCAB" },
+    "green-quest-7b": { L: "LISTEN", T: "READ_GENERAL", D: "READ_GENERAL", E: "READ_EXP", I: "READ_INF", A: "GRAM", R: "GRAM", Z: "GRAM", V: "VOCAB" },
     "mission-2050-8b": { READ: "READ_EXP", INF: "READ_INF", VOC: "VOCAB", WILL: "GRAM", COND: "GRAM" },
     "wordbound": { CONV: "CONV", READ: "READ_EXP", LIST: "LISTEN", INST: "INSTR", VOC: "VOCAB" },
     "future-worlds-8b": { ...WORLDS, C: "GRAM" },

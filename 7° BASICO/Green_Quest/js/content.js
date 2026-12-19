@@ -120,7 +120,7 @@ After three months, we weighed the rubbish again. This time there were only 120 
   {k:'A', q:"Many students throw everything in the same bin. — They ___ separate their rubbish.", o:["should","shouldn't","should to","shoulds"], a:0, why:"SHOULD + verb = good advice."},
   {k:'A', q:"You ___ throw old batteries in the normal bin. They are dangerous for the environment.", o:["shouldn't","should","could","shouldn't to"], a:0, why:"SHOULDN'T = it's a bad idea."},
   {k:'A', q:"I have a lot of old clothes. — You ___ give them to a second-hand shop.", o:["could","couldn't","could to","coulds"], a:0, why:"COULD = a possible idea (a suggestion)."},
-  {k:'A', q:"Which sentence is correct?", o:["You should reuse your plastic bags.","You should to reuse your plastic bags.","You shoulds reuse your plastic bags.","You should reusing your plastic bags."], a:0, why:'Should + base verb (reuse).'},
+  {k:'A', id:"gq-city-advice-bags", q:"Which sentence is correct?", o:["You should reuse your plastic bags.","You should to reuse your plastic bags.","You shoulds reuse your plastic bags.","You should reusing your plastic bags."], a:0, why:'Should + base verb (reuse).'},
  ],
  must: [
   {k:'R', q:"School rule: students ___ put paper in the blue bin.", o:["must","mustn't","don't have to","must to"], a:0, why:"MUST = it's a rule, it's necessary."},
@@ -132,7 +132,7 @@ After three months, we weighed the rubbish again. This time there were only 120 
   {k:'Z', q:"If you recycle paper, you ___ trees.", o:["save","saves","will saved","saved"], a:0, why:"You → save. If + present simple, present simple."},
   {k:'Z', q:"If rubbish ___ in a landfill, it takes many years to disappear.", o:["stays","stay","will stay","stayed"], a:0, why:"Rubbish = it → stays."},
   {k:'Z', q:"If you put fruit peels in a compost bin, they ___ into soil for plants.", o:["turn","turns","will turned","turning"], a:0, why:"They → turn (present simple)."},
-  {k:'Z', q:"Which sentence is correct?", o:["If people don't recycle, landfills get bigger.","If people won't recycle, landfills get bigger.","If people don't recycle, landfills got bigger.","If people doesn't recycle, landfills get bigger."], a:0, why:"People = they → don't recycle. Present simple in both parts."},
+  {k:'Z', id:"gq-city-zero-landfills", q:"Which sentence is correct?", o:["If people don't recycle, landfills get bigger.","If people won't recycle, landfills get bigger.","If people don't recycle, landfills got bigger.","If people doesn't recycle, landfills get bigger."], a:0, why:"People = they → don't recycle. Present simple in both parts."},
  ],
 },
 {
@@ -246,9 +246,9 @@ export const BOSS = {
   {k:'A', q:"I want to save energy. — You ___ dry your clothes in the sun.", o:["could","couldn't","could to","coulds"], a:0, why:"COULD = a possible idea."},
   {k:'Z', q:"If you mix blue and yellow, you ___ green.", o:["get","gets","will got","getting"], a:0, why:"You → get."},
   {k:'R', q:"\"You don't have to bring a bag.\" What does it mean?", o:["It isn't necessary to bring a bag.","It's prohibited to bring a bag.","You must bring a bag.","You should bring two bags."], a:0, why:"DON'T HAVE TO = not necessary. MUSTN'T = prohibited."},
-  {k:'Z', q:"Which sentence is correct?", o:["If ice gets warm, it melts.","If ice will get warm, it melts.","If ice gets warm, it melted.","If ice get warm, it melts."], a:0, why:"If + present simple, present simple. Ice = it → gets, melts."},
+  {k:'Z', id:"gq-boss-zero-ice", q:"Which sentence is correct?", o:["If ice gets warm, it melts.","If ice will get warm, it melts.","If ice gets warm, it melted.","If ice get warm, it melts."], a:0, why:"If + present simple, present simple. Ice = it → gets, melts."},
   {k:'R', q:"Drivers ___ stop at a red light.", o:["must","mustn't","don't have to","must to"], a:0, why:"MUST = it's a rule."},
-  {k:'A', q:"Which sentence is correct?", o:["We should use both sides of the paper.","We should to use both sides of the paper.","We shoulds use both sides of the paper.","We should using both sides of the paper."], a:0, why:"Should + base verb."},
+  {k:'A', id:"gq-boss-advice-paper", q:"Which sentence is correct?", o:["We should use both sides of the paper.","We should to use both sides of the paper.","We shoulds use both sides of the paper.","We should using both sides of the paper."], a:0, why:"Should + base verb."},
   {k:'Z', q:"If plants ___ light, they die.", o:["don't get","doesn't get","won't get","didn't get"], a:0, why:"Plants = they → don't get."},
  ],
 };
